@@ -1,0 +1,188 @@
+import { useParams, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import socket from '../socket';
+import Player from '../components/Player';
+import Chat from '../components/Chat';
+import Queue from '../components/Queue';
+
+export default function RoomPage() {
+  const { roomId } = useParams();
+  const navigate = useNavigate();
+  const [users, setUsers] = useState([]);
+  const [videoId, setVideoId] = useState(null);
+  const [initialState, setInitialState] = useState(null);
+  const [queue, setQueue] = useState([]);
+  const [urlInput, setUrlInput] = useState('');
+  const [name, setName] = useState('');
+  const [nameInput, setNameInput] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [activeTab, setActiveTab] = useState('queue');
+
+  useEffect(() => {
+    const savedName = sessionStorage.getItem('rave-name');
+    if (savedName) setName(savedName);
+  }, []);
+
+  useEffect(() => {
+    if (!name) return;
+
+    socket.emit('join-room', { roomId, name });
+
+    socket.on('room-state', ({ videoId, isPlaying, currentTime, users, queue }) => {
+      setVideoId(videoId);
+      setUsers(users);
+      setQueue(queue || []);
+      if (videoId && (currentTime > 0 || isPlaying)) {
+        setInitialState({ isPlaying, currentTime });
+      }
+    });
+
+    socket.on('user-joined', ({ users }) => setUsers(users));
+    socket.on('user-left', ({ users }) => setUsers(users));
+    socket.on('video-change', ({ videoId }) => {
+      setVideoId(videoId);
+      setInitialState(null);
+    });
+    socket.on('queue-updated', ({ queue }) => setQueue(queue));
+
+    return () => {
+      socket.off('room-state');
+      socket.off('user-joined');
+      socket.off('user-left');
+      socket.off('video-change');
+      socket.off('queue-updated');
+    };
+  }, [name, roomId]);
+
+  const extractVideoId = (url) => {
+    const match = url.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/);
+    return match ? match[1] : null;
+  };
+
+  const playNow = () => {
+    const id = extractVideoId(urlInput);
+    if (!id) return alert('URL de YouTube inválida');
+    socket.emit('video-change', { videoId: id });
+    setUrlInput('');
+  };
+
+  const addToQueue = () => {
+    const id = extractVideoId(urlInput);
+    if (!id) return alert('URL de YouTube inválida');
+    socket.emit('add-to-queue', { videoId: id });
+    setUrlInput('');
+  };
+
+  const copyRoomId = () => {
+    navigator.clipboard.writeText(roomId);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  if (!name) {
+    return (
+      <div className="home">
+        <div className="home-logo">
+          <div className="home-logo-icon">▶</div>
+          <h1>Rave</h1>
+        </div>
+        <p className="home-tagline">
+          Sala <span style={{ fontFamily: 'monospace', color: 'var(--accent)', letterSpacing: '1px' }}>{roomId}</span>
+        </p>
+        <div className="home-name">
+          <label>Tu nombre</label>
+          <input
+            placeholder="¿Cómo te llamas?"
+            value={nameInput}
+            onChange={e => setNameInput(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && nameInput.trim()) {
+                sessionStorage.setItem('rave-name', nameInput.trim());
+                setName(nameInput.trim());
+              }
+            }}
+            autoFocus
+          />
+        </div>
+        <div className="home-actions" style={{ maxWidth: 340 }}>
+          <div className="home-card">
+            <button
+              onClick={() => {
+                if (!nameInput.trim()) return;
+                sessionStorage.setItem('rave-name', nameInput.trim());
+                setName(nameInput.trim());
+              }}
+              disabled={!nameInput.trim()}
+            >
+              Entrar →
+            </button>
+            <button className="btn-ghost" onClick={() => navigate('/')}>
+              Volver al inicio
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="room">
+      <div className="room-header">
+        <span className="room-logo">RAVE</span>
+        <div className="room-header-sep" />
+        <button
+          className={`room-id-btn ${copied ? 'room-id-copied' : ''}`}
+          onClick={copyRoomId}
+          title="Copiar código de sala"
+        >
+          {roomId}
+          <span style={{ fontSize: '0.7rem', opacity: 0.6 }}>{copied ? '✓' : '⧉'}</span>
+        </button>
+        <div className="url-bar">
+          <input
+            placeholder="Pega un link de YouTube..."
+            value={urlInput}
+            onChange={e => setUrlInput(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && playNow()}
+          />
+          <button onClick={playNow}>▶ Ahora</button>
+          <button onClick={addToQueue} className="btn-ghost">+ Cola</button>
+        </div>
+        <div className="users">
+          {users.map((u, i) => (
+            <span key={i} className="avatar" title={u}>
+              {u[0]?.toUpperCase()}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="room-body">
+        <Player videoId={videoId} initialState={initialState} />
+
+        <div className="right-panel">
+          <div className="tabs">
+            <button
+              className={`tab ${activeTab === 'queue' ? 'active' : ''}`}
+              onClick={() => setActiveTab('queue')}
+            >
+              Cola {queue.length > 0 && <span className="tab-badge">{queue.length}</span>}
+            </button>
+            <button
+              className={`tab ${activeTab === 'chat' ? 'active' : ''}`}
+              onClick={() => setActiveTab('chat')}
+            >
+              Chat
+            </button>
+          </div>
+          <div className="tabs-divider" />
+
+          {activeTab === 'queue'
+            ? <Queue queue={queue} hasVideo={!!videoId} />
+            : <Chat name={name} />
+          }
+        </div>
+      </div>
+    </div>
+  );
+}
