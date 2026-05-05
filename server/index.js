@@ -11,6 +11,7 @@ const io = new Server(httpServer, {
 });
 
 app.use(cors());
+app.get('/health', (_req, res) => res.json({ ok: true }));
 
 const rooms = new Map();
 
@@ -65,11 +66,28 @@ function playNext(roomId, room) {
   io.to(roomId).emit('queue-updated', { queue: room.queue });
 }
 
+// Evita que errores no capturados maten el proceso
+process.on('unhandledRejection', (err) => {
+  console.error('unhandledRejection:', err);
+});
+process.on('uncaughtException', (err) => {
+  console.error('uncaughtException:', err);
+});
+
 io.on('connection', (socket) => {
   let currentRoom = null;
   let username = null;
 
-  socket.on('join-room', ({ roomId, name }) => {
+  const guard = (fn) => (...args) => {
+    try {
+      const result = fn(...args);
+      if (result instanceof Promise) result.catch(err => console.error('socket handler error:', err));
+    } catch (err) {
+      console.error('socket handler error:', err);
+    }
+  };
+
+  socket.on('join-room', guard(({ roomId, name }) => {
     currentRoom = roomId;
     username = name;
     socket.join(roomId);
@@ -90,9 +108,9 @@ io.on('connection', (socket) => {
       name,
       users: Array.from(room.users.values())
     });
-  });
+  }));
 
-  socket.on('video-change', ({ videoId }) => {
+  socket.on('video-change', guard(({ videoId }) => {
     if (!currentRoom) return;
     const room = getRoom(currentRoom);
     room.videoId = videoId;
@@ -100,15 +118,14 @@ io.on('connection', (socket) => {
     room.currentTime = 0;
     room.lastUpdate = Date.now();
     io.to(currentRoom).emit('video-change', { videoId });
-  });
+  }));
 
-  socket.on('add-to-queue', async ({ videoId, title: providedTitle }) => {
+  socket.on('add-to-queue', guard(async ({ videoId, title: providedTitle }) => {
     if (!currentRoom) return;
     const room = getRoom(currentRoom);
     const title = providedTitle || await fetchVideoTitle(videoId);
     const item = { videoId, title, addedBy: username };
 
-    // Si no hay video reproduciéndose, lo pone directo
     if (!room.videoId) {
       room.videoId = videoId;
       room.isPlaying = false;
@@ -119,55 +136,53 @@ io.on('connection', (socket) => {
       room.queue.push(item);
       io.to(currentRoom).emit('queue-updated', { queue: room.queue });
     }
-  });
+  }));
 
-  socket.on('skip-video', () => {
+  socket.on('skip-video', guard(() => {
     if (!currentRoom) return;
-    const room = getRoom(currentRoom);
-    playNext(currentRoom, room);
-  });
+    playNext(currentRoom, getRoom(currentRoom));
+  }));
 
-  socket.on('video-ended', () => {
+  socket.on('video-ended', guard(() => {
     if (!currentRoom) return;
-    const room = getRoom(currentRoom);
-    playNext(currentRoom, room);
-  });
+    playNext(currentRoom, getRoom(currentRoom));
+  }));
 
-  socket.on('remove-from-queue', ({ index }) => {
+  socket.on('remove-from-queue', guard(({ index }) => {
     if (!currentRoom) return;
     const room = getRoom(currentRoom);
     if (index < 0 || index >= room.queue.length) return;
     room.queue.splice(index, 1);
     io.to(currentRoom).emit('queue-updated', { queue: room.queue });
-  });
+  }));
 
-  socket.on('play', ({ currentTime }) => {
+  socket.on('play', guard(({ currentTime }) => {
     if (!currentRoom) return;
     const room = getRoom(currentRoom);
     room.isPlaying = true;
     room.currentTime = currentTime;
     room.lastUpdate = Date.now();
     socket.to(currentRoom).emit('play', { currentTime });
-  });
+  }));
 
-  socket.on('pause', ({ currentTime }) => {
+  socket.on('pause', guard(({ currentTime }) => {
     if (!currentRoom) return;
     const room = getRoom(currentRoom);
     room.isPlaying = false;
     room.currentTime = currentTime;
     room.lastUpdate = Date.now();
     socket.to(currentRoom).emit('pause', { currentTime });
-  });
+  }));
 
-  socket.on('seek', ({ currentTime }) => {
+  socket.on('seek', guard(({ currentTime }) => {
     if (!currentRoom) return;
     const room = getRoom(currentRoom);
     room.currentTime = currentTime;
     room.lastUpdate = Date.now();
     socket.to(currentRoom).emit('seek', { currentTime });
-  });
+  }));
 
-  socket.on('chat-message', ({ message, type, url }) => {
+  socket.on('chat-message', guard(({ message, type, url }) => {
     if (!currentRoom) return;
     if (type === 'text' && !message?.trim()) return;
     const room = getRoom(currentRoom);
@@ -181,9 +196,9 @@ io.on('connection', (socket) => {
     room.messages.push(msg);
     if (room.messages.length > 100) room.messages.shift();
     io.to(currentRoom).emit('chat-message', msg);
-  });
+  }));
 
-  socket.on('leave-room', () => {
+  socket.on('leave-room', guard(() => {
     if (!currentRoom) return;
     const roomId = currentRoom;
     const room = getRoom(roomId);
@@ -193,16 +208,16 @@ io.on('connection', (socket) => {
     socket.leave(roomId);
     currentRoom = null;
     if (room.users.size === 0) rooms.delete(roomId);
-  });
+  }));
 
-  socket.on('disconnect', () => {
+  socket.on('disconnect', guard(() => {
     if (!currentRoom) return;
     const room = getRoom(currentRoom);
     room.users.delete(socket.id);
     const users = Array.from(room.users.values());
     io.to(currentRoom).emit('user-left', { name: username, users });
     if (room.users.size === 0) rooms.delete(currentRoom);
-  });
+  }));
 });
 
 const PORT = process.env.PORT || 3001;
