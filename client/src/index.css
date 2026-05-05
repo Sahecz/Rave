@@ -23,12 +23,14 @@ body {
   color: var(--text-1);
   font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
 
 #root {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
 }

@@ -24,7 +24,9 @@ export default function RoomPage() {
   useEffect(() => {
     const savedName = sessionStorage.getItem('rave-name');
     if (savedName) setName(savedName);
-    if (Notification.permission === 'default') Notification.requestPermission();
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
   }, []);
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export default function RoomPage() {
     socket.on('chat-message', (msg) => {
       setMessages(prev => [...prev, msg]);
       // Notificación cuando el chat no está visible o la pestaña del browser está oculta
-      if (msg.name !== name && Notification.permission === 'granted') {
+      if ('Notification' in window && msg.name !== name && Notification.permission === 'granted') {
         if (document.hidden || activeTabRef.current !== 'chat') {
           const body = msg.type === 'gif' ? '(GIF)' : msg.type === 'image' ? '(Foto)' : msg.message;
           new Notification(`${msg.name} en Rave`, { body, icon: '/favicon.ico' });
