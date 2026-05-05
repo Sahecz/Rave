@@ -189,6 +189,16 @@ io.on('connection', (socket) => {
     playNext(currentRoom, room);
   }));
 
+  socket.on('typing', guard(() => {
+    if (!currentRoom) return;
+    socket.to(currentRoom).emit('typing', { name: username });
+  }));
+
+  socket.on('stop-typing', guard(() => {
+    if (!currentRoom) return;
+    socket.to(currentRoom).emit('stop-typing', { name: username });
+  }));
+
   socket.on('remove-from-queue', guard(({ index }) => {
     if (!currentRoom) return;
     if (typeof index !== 'number') return;
@@ -196,6 +206,43 @@ io.on('connection', (socket) => {
     if (!room) return;
     if (index < 0 || index >= room.queue.length) return;
     room.queue.splice(index, 1);
+    io.to(currentRoom).emit('queue-updated', { queue: room.queue });
+  }));
+
+  socket.on('reorder-queue', guard(({ from, to }) => {
+    if (!currentRoom) return;
+    if (typeof from !== 'number' || typeof to !== 'number') return;
+    const room = getRoom(currentRoom);
+    if (!room) return;
+    if (from < 0 || from >= room.queue.length || to < 0 || to >= room.queue.length) return;
+    const [item] = room.queue.splice(from, 1);
+    room.queue.splice(to, 0, item);
+    io.to(currentRoom).emit('queue-updated', { queue: room.queue });
+  }));
+
+  socket.on('add-playlist', guard(({ items }) => {
+    if (!currentRoom) return;
+    if (!Array.isArray(items) || items.length === 0) return;
+    const room = getRoom(currentRoom);
+    if (!room) return;
+
+    const sanitized = items
+      .filter(it => it && typeof it.videoId === 'string' && it.videoId.length === 11)
+      .map(it => ({ videoId: it.videoId, title: String(it.title || it.videoId).slice(0, 200), addedBy: username }));
+
+    if (sanitized.length === 0) return;
+
+    if (!room.videoId) {
+      const first = sanitized.shift();
+      room.videoId     = first.videoId;
+      room.isPlaying   = false;
+      room.currentTime = 0;
+      room.lastUpdate  = Date.now();
+      io.to(currentRoom).emit('video-change', { videoId: first.videoId });
+    }
+
+    const remaining = MAX_QUEUE - room.queue.length;
+    room.queue.push(...sanitized.slice(0, remaining));
     io.to(currentRoom).emit('queue-updated', { queue: room.queue });
   }));
 
@@ -237,7 +284,7 @@ io.on('connection', (socket) => {
     socket.to(currentRoom).emit('seek', { currentTime });
   }));
 
-  socket.on('chat-message', guard(({ message, type, url }) => {
+  socket.on('chat-message', guard(({ message, type, url, replyTo }) => {
     if (!currentRoom) return;
     if (typeof type !== 'string') return;
     if (type === 'text') {
@@ -246,11 +293,22 @@ io.on('connection', (socket) => {
     }
     const room = getRoom(currentRoom);
     if (!room) return;
+
+    let sanitizedReply = null;
+    if (replyTo && typeof replyTo === 'object') {
+      sanitizedReply = {
+        name:    typeof replyTo.name    === 'string' ? replyTo.name.slice(0, 30)    : '',
+        message: typeof replyTo.message === 'string' ? replyTo.message.slice(0, 200) : '',
+        type:    typeof replyTo.type    === 'string' ? replyTo.type                 : 'text',
+      };
+    }
+
     const msg = {
       name:      username,
       message:   type === 'text' ? message.trim() : '',
       type:      type,
       url:       url || null,
+      replyTo:   sanitizedReply,
       timestamp: Date.now()
     };
     room.messages.push(msg);

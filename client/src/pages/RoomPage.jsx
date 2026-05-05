@@ -5,6 +5,28 @@ import Player from '../components/Player';
 import Chat from '../components/Chat';
 import Queue from '../components/Queue';
 
+const YT_KEY = import.meta.env.VITE_YOUTUBE_API_KEY;
+
+async function fetchPlaylistItems(playlistId) {
+  const items = [];
+  let pageToken = '';
+  do {
+    const url = `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${encodeURIComponent(playlistId)}&key=${YT_KEY}${pageToken ? `&pageToken=${pageToken}` : ''}`;
+    const res  = await fetch(url);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error.message);
+    for (const item of data.items) {
+      const videoId = item.snippet?.resourceId?.videoId;
+      const title   = item.snippet?.title;
+      if (videoId && title !== 'Private video' && title !== 'Deleted video') {
+        items.push({ videoId, title });
+      }
+    }
+    pageToken = data.nextPageToken || '';
+  } while (pageToken && items.length < 50);
+  return items;
+}
+
 export default function RoomPage() {
   const { roomId } = useParams();
   const navigate = useNavigate();
@@ -42,8 +64,16 @@ export default function RoomPage() {
       if (videoId) setInitialState({ isPlaying, currentTime });
     });
 
-    socket.on('user-joined', ({ users }) => setUsers(users));
-    socket.on('user-left', ({ users }) => setUsers(users));
+    socket.on('user-joined', ({ name: joined, users }) => {
+      setUsers(users);
+      setMessages(prev => [...prev, { type: 'system', message: `${joined} se unió`, timestamp: Date.now() }]);
+    });
+
+    socket.on('user-left', ({ name: left, users }) => {
+      setUsers(users);
+      setMessages(prev => [...prev, { type: 'system', message: `${left} salió`, timestamp: Date.now() }]);
+    });
+
     socket.on('video-change', ({ videoId }) => {
       setVideoId(videoId);
       setInitialState(null);
@@ -51,7 +81,6 @@ export default function RoomPage() {
     socket.on('queue-updated', ({ queue }) => setQueue(queue));
     socket.on('chat-message', (msg) => {
       setMessages(prev => [...prev, msg]);
-      // Notificación cuando el chat no está visible o la pestaña del browser está oculta
       if ('Notification' in window && msg.name !== name && Notification.permission === 'granted') {
         if (document.hidden || activeTabRef.current !== 'chat') {
           const body = msg.type === 'gif' ? '(GIF)' : msg.type === 'image' ? '(Foto)' : msg.message;
@@ -76,6 +105,11 @@ export default function RoomPage() {
     return match ? match[1] : null;
   };
 
+  const extractPlaylistId = (url) => {
+    const match = url.match(/[?&]list=([a-zA-Z0-9_-]+)/);
+    return match ? match[1] : null;
+  };
+
   const playNow = () => {
     const id = extractVideoId(urlInput);
     if (!id) return alert('URL de YouTube inválida');
@@ -83,7 +117,20 @@ export default function RoomPage() {
     setUrlInput('');
   };
 
-  const addToQueue = () => {
+  const addToQueue = async () => {
+    const playlistId = extractPlaylistId(urlInput);
+    if (playlistId) {
+      if (!YT_KEY) return alert('No hay API key de YouTube configurada');
+      try {
+        const items = await fetchPlaylistItems(playlistId);
+        if (items.length === 0) return alert('La playlist está vacía o es privada');
+        socket.emit('add-playlist', { items });
+        setUrlInput('');
+      } catch {
+        alert('Error al cargar la playlist');
+      }
+      return;
+    }
     const id = extractVideoId(urlInput);
     if (!id) return alert('URL de YouTube inválida');
     socket.emit('add-to-queue', { videoId: id });
@@ -157,7 +204,7 @@ export default function RoomPage() {
         </button>
         <div className="url-bar">
           <input
-            placeholder="Pega un link de YouTube..."
+            placeholder="Link de YouTube o playlist..."
             value={urlInput}
             onChange={e => setUrlInput(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && playNow()}
@@ -174,10 +221,9 @@ export default function RoomPage() {
         </div>
       </div>
 
-      {/* URL bar visible solo en móvil, debajo del player */}
       <div className="mobile-url-bar">
         <input
-          placeholder="Pega un link de YouTube..."
+          placeholder="Link de YouTube o playlist..."
           value={urlInput}
           onChange={e => setUrlInput(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && playNow()}

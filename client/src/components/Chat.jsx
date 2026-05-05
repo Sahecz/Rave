@@ -6,12 +6,23 @@ function formatTime(ts) {
   return new Date(ts).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
 }
 
+function replyPreviewText(replyTo) {
+  if (!replyTo) return '';
+  if (replyTo.type === 'gif')   return '[GIF]';
+  if (replyTo.type === 'image') return '[Foto]';
+  return replyTo.message;
+}
+
 export default function Chat({ name, messages }) {
-  const [input, setInput]           = useState('');
-  const [showGiphy, setShowGiphy]   = useState(false);
-  const [lightbox, setLightbox]     = useState(null);
-  const bottomRef  = useRef(null);
-  const fileRef    = useRef(null);
+  const [input, setInput]             = useState('');
+  const [showGiphy, setShowGiphy]     = useState(false);
+  const [lightbox, setLightbox]       = useState(null);
+  const [replyTo, setReplyTo]         = useState(null);
+  const [typingUsers, setTypingUsers] = useState([]);
+  const bottomRef     = useRef(null);
+  const fileRef       = useRef(null);
+  const typingTimeout = useRef(null);
+  const inputRef      = useRef(null);
 
   useEffect(() => {
     if (!lightbox) return;
@@ -24,32 +35,78 @@ export default function Chat({ name, messages }) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const groups = useMemo(() => {
-    return messages.reduce((acc, msg) => {
-      const last = acc[acc.length - 1];
-      if (last && last.name === msg.name) {
-        last.bubbles.push(msg);
+  useEffect(() => {
+    const onTyping     = ({ name: n }) => setTypingUsers(prev => prev.includes(n) ? prev : [...prev, n]);
+    const onStopTyping = ({ name: n }) => setTypingUsers(prev => prev.filter(x => x !== n));
+    socket.on('typing',      onTyping);
+    socket.on('stop-typing', onStopTyping);
+    return () => {
+      socket.off('typing',      onTyping);
+      socket.off('stop-typing', onStopTyping);
+      socket.emit('stop-typing');
+      clearTimeout(typingTimeout.current);
+    };
+  }, []);
+
+  // Quitar a alguien del indicador de typing cuando manda un mensaje
+  useEffect(() => {
+    if (messages.length === 0) return;
+    const last = messages[messages.length - 1];
+    if (last.name) setTypingUsers(prev => prev.filter(n => n !== last.name));
+  }, [messages]);
+
+  // Agrupar mensajes consecutivos del mismo autor; aislar mensajes de sistema
+  const items = useMemo(() => {
+    const result = [];
+    let group = null;
+    for (const msg of messages) {
+      if (msg.type === 'system') {
+        if (group) { result.push(group); group = null; }
+        result.push({ _sys: true, msg });
       } else {
-        acc.push({ name: msg.name, isOwn: msg.name === name, bubbles: [msg] });
+        if (group && group.name === msg.name) {
+          group.bubbles.push(msg);
+        } else {
+          if (group) result.push(group);
+          group = { _sys: false, name: msg.name, isOwn: msg.name === name, bubbles: [msg] };
+        }
       }
-      return acc;
-    }, []);
+    }
+    if (group) result.push(group);
+    return result;
   }, [messages, name]);
+
+  const emitTyping = () => {
+    socket.emit('typing');
+    clearTimeout(typingTimeout.current);
+    typingTimeout.current = setTimeout(() => socket.emit('stop-typing'), 2000);
+  };
+
+  const stopTyping = () => {
+    clearTimeout(typingTimeout.current);
+    socket.emit('stop-typing');
+  };
 
   const sendText = () => {
     if (!input.trim()) return;
-    socket.emit('chat-message', { type: 'text', message: input.trim() });
+    socket.emit('chat-message', { type: 'text', message: input.trim(), replyTo: replyTo || undefined });
+    stopTyping();
     setInput('');
+    setReplyTo(null);
   };
 
   const sendGif = (url) => {
-    socket.emit('chat-message', { type: 'gif', url });
+    socket.emit('chat-message', { type: 'gif', url, replyTo: replyTo || undefined });
+    setReplyTo(null);
   };
 
   const sendImage = (file) => {
     if (file.size > 2 * 1024 * 1024) return alert('La imagen no puede pesar más de 2MB');
     const reader = new FileReader();
-    reader.onload = (e) => socket.emit('chat-message', { type: 'image', url: e.target.result });
+    reader.onload = (e) => {
+      socket.emit('chat-message', { type: 'image', url: e.target.result, replyTo: replyTo || undefined });
+      setReplyTo(null);
+    };
     reader.readAsDataURL(file);
   };
 
@@ -64,6 +121,11 @@ export default function Chat({ name, messages }) {
       .find(i => i.kind === 'file' && i.type.startsWith('image/'))
       ?.getAsFile();
     if (file) { e.preventDefault(); sendImage(file); }
+  };
+
+  const startReply = (senderName, bubble) => {
+    setReplyTo({ name: senderName, message: bubble.message, type: bubble.type, url: bubble.url });
+    inputRef.current?.focus();
   };
 
   const renderBubble = (b) => {
@@ -81,6 +143,10 @@ export default function Chat({ name, messages }) {
     return b.message;
   };
 
+  const typingLabel = typingUsers.length === 1
+    ? typingUsers[0]
+    : `${typingUsers.length} personas`;
+
   return (
     <div className="chat">
       {lightbox && (
@@ -91,27 +157,69 @@ export default function Chat({ name, messages }) {
       )}
 
       <div className="chat-messages" style={{ display: showGiphy ? 'none' : undefined }}>
-        {groups.length === 0 && (
+        {items.length === 0 && (
           <p className="chat-empty">Nadie ha dicho nada aún.<br />Di algo.</p>
         )}
-        {groups.map((group, gi) => (
-          <div key={gi} className={`msg-group ${group.isOwn ? 'own' : ''}`}>
-            {!group.isOwn && <span className="msg-sender">{group.name}</span>}
-            {group.bubbles.map((b, bi) => (
-              <div key={bi} className="msg-row">
-                <span className={`msg-bubble ${b.type !== 'text' ? 'msg-bubble-media' : ''}`}>
-                  {renderBubble(b)}
-                </span>
-                <span className="msg-time">{formatTime(b.timestamp)}</span>
+
+        {items.map((item, i) => {
+          if (item._sys) {
+            return (
+              <div key={i} className="msg-system">
+                <span>{item.msg.message}</span>
               </div>
-            ))}
-          </div>
-        ))}
+            );
+          }
+          return (
+            <div key={i} className={`msg-group ${item.isOwn ? 'own' : ''}`}>
+              {!item.isOwn && <span className="msg-sender">{item.name}</span>}
+              {item.bubbles.map((b, bi) => (
+                <div key={bi} className="msg-row">
+                  <span className={`msg-bubble ${b.type !== 'text' ? 'msg-bubble-media' : ''}`}>
+                    {b.replyTo && (
+                      <div className="msg-reply-quote">
+                        <span className="msg-reply-quote-name">{b.replyTo.name}</span>
+                        <span className="msg-reply-quote-text">{replyPreviewText(b.replyTo)}</span>
+                      </div>
+                    )}
+                    {renderBubble(b)}
+                  </span>
+                  <button
+                    className="msg-reply-btn"
+                    onClick={() => startReply(item.name, b)}
+                    title="Responder"
+                  >↩</button>
+                  <span className="msg-time">{formatTime(b.timestamp)}</span>
+                </div>
+              ))}
+            </div>
+          );
+        })}
         <div ref={bottomRef} />
       </div>
 
       {showGiphy && (
         <GiphyPicker onSelect={sendGif} onClose={() => setShowGiphy(false)} />
+      )}
+
+      {!showGiphy && typingUsers.length > 0 && (
+        <div className="typing-indicator">
+          <div className="typing-bubble">
+            <span className="typing-dot" />
+            <span className="typing-dot" />
+            <span className="typing-dot" />
+          </div>
+          <span className="typing-label">{typingLabel}</span>
+        </div>
+      )}
+
+      {replyTo && (
+        <div className="chat-reply-preview">
+          <div className="chat-reply-preview-bar">
+            <div className="chat-reply-preview-name">{replyTo.name}</div>
+            <div className="chat-reply-preview-text">{replyPreviewText(replyTo)}</div>
+          </div>
+          <button className="chat-reply-cancel" onClick={() => setReplyTo(null)}>✕</button>
+        </div>
       )}
 
       <div className="chat-input">
@@ -137,9 +245,10 @@ export default function Chat({ name, messages }) {
           onChange={onFileChange}
         />
         <input
+          ref={inputRef}
           placeholder="Mensaje..."
           value={input}
-          onChange={e => setInput(e.target.value)}
+          onChange={e => { setInput(e.target.value); emitTyping(); }}
           onKeyDown={e => e.key === 'Enter' && sendText()}
           onPaste={onPaste}
         />
