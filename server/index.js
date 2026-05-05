@@ -39,9 +39,13 @@ function getRoomCurrentTime(room) {
 
 async function fetchVideoTitle(videoId) {
   try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(
-      `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`
+      `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`,
+      { signal: controller.signal }
     );
+    clearTimeout(timeout);
     const data = await res.json();
     return data.title;
   } catch {
@@ -65,6 +69,28 @@ function playNext(roomId, room) {
   io.to(roomId).emit('video-change', { videoId: next.videoId });
   io.to(roomId).emit('queue-updated', { queue: room.queue });
 }
+
+// Limpieza periódica de salas vacías (por si acaso algún socket se fue sin cleanup)
+setInterval(() => {
+  for (const [roomId, room] of rooms.entries()) {
+    if (room.users.size === 0) {
+      rooms.delete(roomId);
+    }
+  }
+}, 60_000);
+
+// Graceful shutdown — Railway manda SIGTERM antes de matar el proceso
+function shutdown(signal) {
+  console.log(`${signal} recibido, cerrando servidor...`);
+  httpServer.close(() => {
+    console.log('HTTP server cerrado');
+    process.exit(0);
+  });
+  // Si no cierra en 10s, forzar salida
+  setTimeout(() => process.exit(1), 10_000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT',  () => shutdown('SIGINT'));
 
 // Evita que errores no capturados maten el proceso
 process.on('unhandledRejection', (err) => {
@@ -212,11 +238,13 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', guard(() => {
     if (!currentRoom) return;
-    const room = getRoom(currentRoom);
+    const roomId = currentRoom;
+    const room = getRoom(roomId);
     room.users.delete(socket.id);
     const users = Array.from(room.users.values());
-    io.to(currentRoom).emit('user-left', { name: username, users });
-    if (room.users.size === 0) rooms.delete(currentRoom);
+    io.to(roomId).emit('user-left', { name: username, users });
+    if (room.users.size === 0) rooms.delete(roomId);
+    currentRoom = null;
   }));
 });
 
