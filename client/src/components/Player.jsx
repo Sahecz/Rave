@@ -69,6 +69,9 @@ export default function Player({ videoId, initialState }) {
     if (pendingState.current) {
       applySync(pendingState.current.currentTime, pendingState.current.isPlaying);
       pendingState.current = null;
+    } else {
+      // Primer video cargado en la sesión sin estado de sync → autoplay
+      e.target.playVideo();
     }
   };
 
@@ -77,6 +80,11 @@ export default function Player({ videoId, initialState }) {
     const state = e.data;
     const currentTime = e.target.getCurrentTime();
 
+    if (state === 5) {
+      // Video nuevo cargado (cueVideoById) → autoplay
+      e.target.playVideo();
+      return;
+    }
     if (state === 1) {
       isPlayingRef.current = true;
       lastKnownTime.current = currentTime;

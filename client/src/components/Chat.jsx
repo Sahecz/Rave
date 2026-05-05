@@ -90,14 +90,7 @@ export default function Chat({ name, messages }) {
         </div>
       )}
 
-      {showGiphy && (
-        <GiphyPicker
-          onSelect={sendGif}
-          onClose={() => setShowGiphy(false)}
-        />
-      )}
-
-      <div className="chat-messages">
+      <div className="chat-messages" style={{ display: showGiphy ? 'none' : undefined }}>
         {groups.length === 0 && (
           <p className="chat-empty">Nadie ha dicho nada aún.<br />Di algo.</p>
         )}
@@ -116,6 +109,10 @@ export default function Chat({ name, messages }) {
         ))}
         <div ref={bottomRef} />
       </div>
+
+      {showGiphy && (
+        <GiphyPicker onSelect={sendGif} onClose={() => setShowGiphy(false)} />
+      )}
 
       <div className="chat-input">
         <button

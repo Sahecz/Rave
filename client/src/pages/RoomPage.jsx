@@ -37,9 +37,7 @@ export default function RoomPage() {
       setUsers(users);
       setQueue(queue || []);
       setMessages(messages || []);
-      if (videoId && (currentTime > 0 || isPlaying)) {
-        setInitialState({ isPlaying, currentTime });
-      }
+      if (videoId) setInitialState({ isPlaying, currentTime });
     });
 
     socket.on('user-joined', ({ users }) => setUsers(users));
