@@ -12,6 +12,7 @@ export default function RoomPage() {
   const [videoId, setVideoId] = useState(null);
   const [initialState, setInitialState] = useState(null);
   const [queue, setQueue] = useState([]);
+  const [messages, setMessages] = useState([]);
   const [urlInput, setUrlInput] = useState('');
   const [name, setName] = useState('');
   const [nameInput, setNameInput] = useState('');
@@ -28,10 +29,11 @@ export default function RoomPage() {
 
     socket.emit('join-room', { roomId, name });
 
-    socket.on('room-state', ({ videoId, isPlaying, currentTime, users, queue }) => {
+    socket.on('room-state', ({ videoId, isPlaying, currentTime, users, queue, messages }) => {
       setVideoId(videoId);
       setUsers(users);
       setQueue(queue || []);
+      setMessages(messages || []);
       if (videoId && (currentTime > 0 || isPlaying)) {
         setInitialState({ isPlaying, currentTime });
       }
@@ -44,6 +46,7 @@ export default function RoomPage() {
       setInitialState(null);
     });
     socket.on('queue-updated', ({ queue }) => setQueue(queue));
+    socket.on('chat-message', (msg) => setMessages(prev => [...prev, msg]));
 
     return () => {
       socket.off('room-state');
@@ -51,6 +54,7 @@ export default function RoomPage() {
       socket.off('user-left');
       socket.off('video-change');
       socket.off('queue-updated');
+      socket.off('chat-message');
     };
   }, [name, roomId]);
 
@@ -179,7 +183,7 @@ export default function RoomPage() {
 
           {activeTab === 'queue'
             ? <Queue queue={queue} hasVideo={!!videoId} />
-            : <Chat name={name} />
+            : <Chat name={name} messages={messages} />
           }
         </div>
       </div>

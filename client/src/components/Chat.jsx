@@ -5,21 +5,14 @@ function formatTime(ts) {
   return new Date(ts).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
 }
 
-export default function Chat({ name }) {
-  const [messages, setMessages] = useState([]);
+export default function Chat({ name, messages }) {
   const [input, setInput] = useState('');
   const bottomRef = useRef(null);
-
-  useEffect(() => {
-    socket.on('chat-message', (msg) => setMessages(prev => [...prev, msg]));
-    return () => socket.off('chat-message');
-  }, []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Group consecutive messages from the same sender
   const groups = useMemo(() => {
     return messages.reduce((acc, msg) => {
       const last = acc[acc.length - 1];
@@ -46,9 +39,7 @@ export default function Chat({ name }) {
         )}
         {groups.map((group, gi) => (
           <div key={gi} className={`msg-group ${group.isOwn ? 'own' : ''}`}>
-            {!group.isOwn && (
-              <span className="msg-sender">{group.name}</span>
-            )}
+            {!group.isOwn && <span className="msg-sender">{group.name}</span>}
             {group.bubbles.map((b, bi) => (
               <div key={bi} className="msg-row">
                 <span className="msg-bubble">{b.text}</span>

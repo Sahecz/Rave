@@ -5,11 +5,9 @@ import cors from 'cors';
 
 const app = express();
 const httpServer = createServer(app);
+const clientUrl = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
 const io = new Server(httpServer, {
-  cors: {
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
-    methods: ['GET', 'POST']
-  }
+  cors: { origin: clientUrl, methods: ['GET', 'POST'] }
 });
 
 app.use(cors());
@@ -24,7 +22,8 @@ function getRoom(roomId) {
       isPlaying: false,
       currentTime: 0,
       lastUpdate: Date.now(),
-      queue: []
+      queue: [],
+      messages: []
     });
   }
   return rooms.get(roomId);
@@ -83,7 +82,8 @@ io.on('connection', (socket) => {
       isPlaying: room.isPlaying,
       currentTime: getRoomCurrentTime(room),
       users: Array.from(room.users.values()),
-      queue: room.queue
+      queue: room.queue,
+      messages: room.messages
     });
 
     socket.to(roomId).emit('user-joined', {
@@ -169,11 +169,11 @@ io.on('connection', (socket) => {
 
   socket.on('chat-message', ({ message }) => {
     if (!currentRoom || !message.trim()) return;
-    io.to(currentRoom).emit('chat-message', {
-      name: username,
-      message: message.trim(),
-      timestamp: Date.now()
-    });
+    const room = getRoom(currentRoom);
+    const msg = { name: username, message: message.trim(), timestamp: Date.now() };
+    room.messages.push(msg);
+    if (room.messages.length > 100) room.messages.shift();
+    io.to(currentRoom).emit('chat-message', msg);
   });
 
   socket.on('disconnect', () => {
