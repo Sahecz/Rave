@@ -4,5 +4,5 @@ import react from '@vitejs/plugin-react';
 export default defineConfig(({ command }) => ({
   plugins: [react()],
   server: { port: 5173 },
-  base: command === 'build' ? './' : '/',
+  base: process.env.npm_lifecycle_event === 'build:electron' ? './' : '/',
 }));
