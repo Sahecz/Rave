@@ -102,10 +102,10 @@ io.on('connection', (socket) => {
     io.to(currentRoom).emit('video-change', { videoId });
   });
 
-  socket.on('add-to-queue', async ({ videoId }) => {
+  socket.on('add-to-queue', async ({ videoId, title: providedTitle }) => {
     if (!currentRoom) return;
     const room = getRoom(currentRoom);
-    const title = await fetchVideoTitle(videoId);
+    const title = providedTitle || await fetchVideoTitle(videoId);
     const item = { videoId, title, addedBy: username };
 
     // Si no hay video reproduciéndose, lo pone directo
@@ -167,13 +167,32 @@ io.on('connection', (socket) => {
     socket.to(currentRoom).emit('seek', { currentTime });
   });
 
-  socket.on('chat-message', ({ message }) => {
-    if (!currentRoom || !message.trim()) return;
+  socket.on('chat-message', ({ message, type, url }) => {
+    if (!currentRoom) return;
+    if (type === 'text' && !message?.trim()) return;
     const room = getRoom(currentRoom);
-    const msg = { name: username, message: message.trim(), timestamp: Date.now() };
+    const msg = {
+      name: username,
+      message: type === 'text' ? message.trim() : '',
+      type: type || 'text',
+      url: url || null,
+      timestamp: Date.now()
+    };
     room.messages.push(msg);
     if (room.messages.length > 100) room.messages.shift();
     io.to(currentRoom).emit('chat-message', msg);
+  });
+
+  socket.on('leave-room', () => {
+    if (!currentRoom) return;
+    const roomId = currentRoom;
+    const room = getRoom(roomId);
+    room.users.delete(socket.id);
+    const users = Array.from(room.users.values());
+    socket.to(roomId).emit('user-left', { name: username, users });
+    socket.leave(roomId);
+    currentRoom = null;
+    if (room.users.size === 0) rooms.delete(roomId);
   });
 
   socket.on('disconnect', () => {

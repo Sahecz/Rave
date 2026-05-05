@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import socket from '../socket';
 import Player from '../components/Player';
 import Chat from '../components/Chat';
@@ -18,10 +18,13 @@ export default function RoomPage() {
   const [nameInput, setNameInput] = useState('');
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState('queue');
+  const activeTabRef = useRef('queue');
+  const setTab = (tab) => { activeTabRef.current = tab; setActiveTab(tab); };
 
   useEffect(() => {
     const savedName = sessionStorage.getItem('rave-name');
     if (savedName) setName(savedName);
+    if (Notification.permission === 'default') Notification.requestPermission();
   }, []);
 
   useEffect(() => {
@@ -46,9 +49,19 @@ export default function RoomPage() {
       setInitialState(null);
     });
     socket.on('queue-updated', ({ queue }) => setQueue(queue));
-    socket.on('chat-message', (msg) => setMessages(prev => [...prev, msg]));
+    socket.on('chat-message', (msg) => {
+      setMessages(prev => [...prev, msg]);
+      // Notificación cuando el chat no está visible o la pestaña del browser está oculta
+      if (msg.name !== name && Notification.permission === 'granted') {
+        if (document.hidden || activeTabRef.current !== 'chat') {
+          const body = msg.type === 'gif' ? '(GIF)' : msg.type === 'image' ? '(Foto)' : msg.message;
+          new Notification(`${msg.name} en Rave`, { body, icon: '/favicon.ico' });
+        }
+      }
+    });
 
     return () => {
+      socket.emit('leave-room');
       socket.off('room-state');
       socket.off('user-joined');
       socket.off('user-left');
@@ -132,7 +145,7 @@ export default function RoomPage() {
   return (
     <div className="room">
       <div className="room-header">
-        <span className="room-logo">RAVE</span>
+        <span className="room-logo" onClick={() => navigate('/')} title="Volver al inicio">RAVE</span>
         <div className="room-header-sep" />
         <button
           className={`room-id-btn ${copied ? 'room-id-copied' : ''}`}
@@ -168,13 +181,13 @@ export default function RoomPage() {
           <div className="tabs">
             <button
               className={`tab ${activeTab === 'queue' ? 'active' : ''}`}
-              onClick={() => setActiveTab('queue')}
+              onClick={() => setTab('queue')}
             >
               Cola {queue.length > 0 && <span className="tab-badge">{queue.length}</span>}
             </button>
             <button
               className={`tab ${activeTab === 'chat' ? 'active' : ''}`}
-              onClick={() => setActiveTab('chat')}
+              onClick={() => setTab('chat')}
             >
               Chat
             </button>
