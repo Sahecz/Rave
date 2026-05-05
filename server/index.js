@@ -82,12 +82,12 @@ setInterval(() => {
 // Graceful shutdown — Railway manda SIGTERM antes de matar el proceso
 function shutdown(signal) {
   console.log(`${signal} recibido, cerrando servidor...`);
+  io.close();
   httpServer.close(() => {
     console.log('HTTP server cerrado');
     process.exit(0);
   });
-  // Si no cierra en 10s, forzar salida
-  setTimeout(() => process.exit(1), 10_000).unref();
+  setTimeout(() => process.exit(0), 5_000).unref();
 }
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT',  () => shutdown('SIGINT'));
