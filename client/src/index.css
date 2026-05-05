@@ -973,3 +973,103 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
 }
 
 .lightbox-close:hover { background: rgba(255,255,255,0.2); }
+
+/* ─────────────────────────────────────────
+   MOBILE URL BAR (oculto en desktop)
+───────────────────────────────────────── */
+.mobile-url-bar { display: none; }
+
+/* ═════════════════════════════════════════
+   RESPONSIVE — MOBILE (< 768px)
+═════════════════════════════════════════ */
+@media (max-width: 767px) {
+
+  /* ── Home ── */
+  .home { padding: 1.5rem 1rem; gap: 0.4rem; }
+  .home-logo h1 { font-size: 1.75rem; }
+  .home-tagline { font-size: 0.85rem; margin-bottom: 1.5rem; }
+  .home-name { max-width: 100%; }
+  .home-actions { flex-direction: column; max-width: 100% !important; }
+  .home-card { padding: 1.25rem; }
+
+  /* ── Room header — quitar url bar, más compacto ── */
+  .room-header {
+    padding: 0.5rem 0.75rem;
+    gap: 0.5rem;
+  }
+  .room-header .url-bar { display: none; }
+  .room-header-sep { display: none; }
+  .room-logo { font-size: 0.95rem; }
+  .room-id-btn {
+    font-size: 0.72rem;
+    padding: 0.3rem 0.55rem;
+    letter-spacing: 1px;
+  }
+  .avatar { width: 26px; height: 26px; font-size: 0.65rem; }
+
+  /* ── URL bar mobile — aparece entre header y body ── */
+  .mobile-url-bar {
+    display: flex;
+    gap: 0.4rem;
+    padding: 0.5rem 0.75rem;
+    background: var(--surface-1);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .mobile-url-bar button {
+    padding: 0.55rem 0.85rem;
+    font-size: 0.9rem;
+    flex-shrink: 0;
+  }
+
+  /* ── Room body — columna en vez de fila ── */
+  .room-body { flex-direction: column; }
+
+  /* ── Player — aspect ratio fijo 16:9 ── */
+  .player-wrapper {
+    flex: none;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    height: auto;
+  }
+
+  .player-placeholder {
+    flex: none;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    height: auto;
+  }
+
+  /* ── Right panel — ancho completo, resto del espacio ── */
+  .right-panel {
+    width: 100%;
+    border-left: none;
+    border-top: 1px solid var(--border);
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* ── Tabs más grandes para touch ── */
+  .tab { padding: 0.75rem 0.5rem; font-size: 0.8rem; }
+
+  /* ── Queue items más altos para touch ── */
+  .queue-item { padding: 0.6rem 0.5rem; }
+  .queue-thumb { width: 80px; height: 45px; }
+
+  /* ── Chat bubbles ── */
+  .msg-bubble { max-width: 72vw; }
+  .msg-media  { max-width: 60vw; }
+
+  /* ── YouTube search ── */
+  .yt-thumb { width: 90px; height: 51px; }
+  .yt-btn-play,
+  .yt-btn-queue { width: 36px; height: 36px; font-size: 0.9rem; }
+
+  /* ── Giphy grid — 2 columnas en móvil ── */
+  .giphy-grid { grid-template-columns: repeat(2, 1fr); }
+
+  /* ── Buttons táctiles ── */
+  button { min-height: 40px; }
+  .btn-skip, .btn-remove { min-height: unset; }
+}

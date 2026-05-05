@@ -174,6 +174,18 @@ export default function RoomPage() {
         </div>
       </div>
 
+      {/* URL bar visible solo en móvil, debajo del player */}
+      <div className="mobile-url-bar">
+        <input
+          placeholder="Pega un link de YouTube..."
+          value={urlInput}
+          onChange={e => setUrlInput(e.target.value)}
+          onKeyDown={e => e.key === 'Enter' && playNow()}
+        />
+        <button onClick={playNow} title="Reproducir ahora">▶</button>
+        <button onClick={addToQueue} className="btn-ghost" title="Agregar a cola">+</button>
+      </div>
+
       <div className="room-body">
         <Player videoId={videoId} initialState={initialState} />
 
