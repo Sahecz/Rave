@@ -32,6 +32,8 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
+html { overflow-x: hidden; }
+
 body {
   background: var(--bg);
   color: var(--text-1);
@@ -621,6 +623,7 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
 .chat-messages {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 0.75rem 0.75rem 0.5rem;
   display: flex;
   flex-direction: column;
@@ -1312,6 +1315,7 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
     letter-spacing: 1px;
   }
   .avatar { width: 26px; height: 26px; font-size: 0.65rem; }
+  .theme-toggle { padding: 0.3rem 0.5rem; font-size: 0.68rem; }
 
   /* ── URL bar mobile — aparece entre header y body ── */
   .mobile-url-bar {
