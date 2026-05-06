@@ -307,6 +307,26 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
   height: 100%;
 }
 
+.player-tap-prompt {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0,0,0,0.7);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 20px;
+  padding: 0.4rem 1rem;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  animation: fadeIn 0.2s ease;
+}
+.player-tap-prompt span {
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .player-placeholder {
   flex: 1;
   display: flex;

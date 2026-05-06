@@ -1,6 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import YouTube from 'react-youtube';
 import socket from '../socket';
+
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 
 export default function Player({ videoId, initialState }) {
   const playerRef = useRef(null);
@@ -9,13 +11,22 @@ export default function Player({ videoId, initialState }) {
   const isPlayingRef = useRef(false);
   const lastKnownTime = useRef(0);
   const lastKnownTimestamp = useRef(0);
+  const [needsTap, setNeedsTap] = useState(false);
 
   const applySync = (currentTime, shouldPlay) => {
     if (!playerRef.current) return;
     isSyncing.current = true;
     playerRef.current.seekTo(currentTime, true);
-    if (shouldPlay) playerRef.current.playVideo();
-    else playerRef.current.pauseVideo();
+    if (shouldPlay) {
+      const p = playerRef.current.playVideo();
+      // iOS returns a rejected promise when there's no user gesture
+      if (isIOS && p && typeof p.catch === 'function') {
+        p.catch(() => setNeedsTap(true));
+      }
+    } else {
+      playerRef.current.pauseVideo();
+      setNeedsTap(false);
+    }
     setTimeout(() => { isSyncing.current = false; }, 1000);
   };
 
@@ -86,6 +97,7 @@ export default function Player({ videoId, initialState }) {
       return;
     }
     if (state === 1) {
+      setNeedsTap(false);
       isPlayingRef.current = true;
       lastKnownTime.current = currentTime;
       lastKnownTimestamp.current = Date.now();
@@ -120,10 +132,15 @@ export default function Player({ videoId, initialState }) {
         opts={{
           width: '100%',
           height: '100%',
-          playerVars: { autoplay: 0, controls: 1, rel: 0, modestbranding: 1 }
+          playerVars: { autoplay: 0, controls: 1, rel: 0, modestbranding: 1, playsinline: 1 }
         }}
         className="youtube-player"
       />
+      {needsTap && (
+        <div className="player-tap-prompt" onClick={() => { playerRef.current?.playVideo(); setNeedsTap(false); }}>
+          <span>Toca para sincronizar</span>
+        </div>
+      )}
     </div>
   );
 }
