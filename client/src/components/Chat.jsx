@@ -13,12 +13,21 @@ function replyPreviewText(replyTo) {
   return replyTo.message;
 }
 
+const REACTIONS = ['👍','❤️','😂','😮','😢','🔥','👏','🎵'];
+
+function getUserHue(name) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  return (hash * 137) % 360;
+}
+
 export default function Chat({ name, messages }) {
   const [input, setInput]             = useState('');
   const [showGiphy, setShowGiphy]     = useState(false);
   const [lightbox, setLightbox]       = useState(null);
   const [replyTo, setReplyTo]         = useState(null);
-  const [typingUsers, setTypingUsers] = useState([]);
+  const [typingUsers, setTypingUsers]     = useState([]);
+  const [openPickerFor, setOpenPickerFor] = useState(null);
   const bottomRef     = useRef(null);
   const fileRef       = useRef(null);
   const typingTimeout = useRef(null);
@@ -32,8 +41,19 @@ export default function Chat({ name, messages }) {
   }, [lightbox]);
 
   useEffect(() => {
+    if (openPickerFor === null) return;
+    const close = (e) => {
+      if (!e.target.closest('.reaction-picker') && !e.target.closest('.msg-react-btn')) {
+        setOpenPickerFor(null);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [openPickerFor]);
+
+  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, typingUsers]);
 
   useEffect(() => {
     const onTyping     = ({ name: n }) => setTypingUsers(prev => prev.includes(n) ? prev : [...prev, n]);
@@ -75,6 +95,11 @@ export default function Chat({ name, messages }) {
     if (group) result.push(group);
     return result;
   }, [messages, name]);
+
+  const emitReaction = (msgId, emoji) => {
+    if (msgId === undefined) return;
+    socket.emit('react-message', { msgId, emoji });
+  };
 
   const emitTyping = () => {
     socket.emit('typing');
@@ -170,46 +195,79 @@ export default function Chat({ name, messages }) {
             );
           }
           return (
-            <div key={i} className={`msg-group ${item.isOwn ? 'own' : ''}`}>
+            <div key={i} className={`msg-group ${item.isOwn ? 'own' : ''}`} style={!item.isOwn ? { '--bubble-hue': getUserHue(item.name) } : undefined}>
               {!item.isOwn && <span className="msg-sender">{item.name}</span>}
               {item.bubbles.map((b, bi) => (
-                <div key={bi} className="msg-row">
-                  <span className={`msg-bubble ${b.type !== 'text' ? 'msg-bubble-media' : ''}`}>
-                    {b.replyTo && (
-                      <div className="msg-reply-quote">
-                        <span className="msg-reply-quote-name">{b.replyTo.name}</span>
-                        <span className="msg-reply-quote-text">{replyPreviewText(b.replyTo)}</span>
-                      </div>
-                    )}
-                    {renderBubble(b)}
-                  </span>
-                  <button
-                    className="msg-reply-btn"
-                    onClick={() => startReply(item.name, b)}
-                    title="Responder"
-                  >↩</button>
-                  <span className="msg-time">{formatTime(b.timestamp)}</span>
+                <div key={bi} className="msg-bubble-row-group">
+                  {openPickerFor === b.id && (
+                    <div className="reaction-picker">
+                      {REACTIONS.map(e => (
+                        <button
+                          key={e}
+                          className="reaction-picker-btn"
+                          onClick={() => { emitReaction(b.id, e); setOpenPickerFor(null); }}
+                        >{e}</button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="msg-row">
+                    <span className={`msg-bubble ${b.type !== 'text' ? 'msg-bubble-media' : ''}`}>
+                      {b.replyTo && (
+                        <div className="msg-reply-quote">
+                          <span className="msg-reply-quote-name">{b.replyTo.name}</span>
+                          <span className="msg-reply-quote-text">{replyPreviewText(b.replyTo)}</span>
+                        </div>
+                      )}
+                      {renderBubble(b)}
+                    </span>
+                    <button
+                      className={`msg-react-btn${openPickerFor === b.id ? ' active' : ''}`}
+                      onClick={() => setOpenPickerFor(openPickerFor === b.id ? null : b.id)}
+                      title="Reaccionar"
+                    >+</button>
+                    <button
+                      className="msg-reply-btn"
+                      onClick={() => startReply(item.name, b)}
+                      title="Responder"
+                    >↩</button>
+                    <span className="msg-time">{formatTime(b.timestamp)}</span>
+                  </div>
+                  {Object.values(b.reactions || {}).some(n => n.length > 0) && (
+                    <div className="msg-reactions">
+                      {Object.entries(b.reactions || {})
+                        .filter(([, names]) => names.length > 0)
+                        .map(([emoji, names]) => (
+                          <button
+                            key={emoji}
+                            className={`reaction-badge${names.includes(name) ? ' mine' : ''}`}
+                            onClick={() => emitReaction(b.id, emoji)}
+                          >
+                            {emoji} <span>{names.length}</span>
+                          </button>
+                        ))
+                      }
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
           );
         })}
+        {typingUsers.length > 0 && (
+          <div className="typing-indicator">
+            <div className="typing-bubble">
+              <span className="typing-dot" />
+              <span className="typing-dot" />
+              <span className="typing-dot" />
+            </div>
+            <span className="typing-label">{typingLabel}</span>
+          </div>
+        )}
         <div ref={bottomRef} />
       </div>
 
       {showGiphy && (
         <GiphyPicker onSelect={sendGif} onClose={() => setShowGiphy(false)} />
-      )}
-
-      {!showGiphy && typingUsers.length > 0 && (
-        <div className="typing-indicator">
-          <div className="typing-bubble">
-            <span className="typing-dot" />
-            <span className="typing-dot" />
-            <span className="typing-dot" />
-          </div>
-          <span className="typing-label">{typingLabel}</span>
-        </div>
       )}
 
       {replyTo && (

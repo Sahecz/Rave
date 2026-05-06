@@ -27,6 +27,12 @@ async function fetchPlaylistItems(playlistId) {
   return items;
 }
 
+function getUserHue(name) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  return (hash * 137) % 360;
+}
+
 export default function RoomPage() {
   const { roomId } = useParams();
   const navigate = useNavigate();
@@ -38,6 +44,7 @@ export default function RoomPage() {
   const [urlInput, setUrlInput] = useState('');
   const [name, setName] = useState('');
   const [nameInput, setNameInput] = useState('');
+  const [theme, setTheme]   = useState(() => localStorage.getItem('rave-theme') || 'dark');
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState('queue');
   const activeTabRef = useRef('queue');
@@ -50,6 +57,11 @@ export default function RoomPage() {
       Notification.requestPermission();
     }
   }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('rave-theme', theme);
+  }, [theme]);
 
   useEffect(() => {
     if (!name) return;
@@ -89,6 +101,10 @@ export default function RoomPage() {
       }
     });
 
+    socket.on('reactions-updated', ({ msgId, reactions }) => {
+      setMessages(prev => prev.map(m => m.id === msgId ? { ...m, reactions } : m));
+    });
+
     return () => {
       socket.emit('leave-room');
       socket.off('room-state');
@@ -97,6 +113,7 @@ export default function RoomPage() {
       socket.off('video-change');
       socket.off('queue-updated');
       socket.off('chat-message');
+      socket.off('reactions-updated');
     };
   }, [name, roomId]);
 
@@ -214,11 +231,18 @@ export default function RoomPage() {
         </div>
         <div className="users">
           {users.map((u, i) => (
-            <span key={i} className="avatar" title={u}>
+            <span key={i} className="avatar" title={u} style={{ '--bubble-hue': getUserHue(u) }}>
               {u[0]?.toUpperCase()}
             </span>
           ))}
         </div>
+        <button
+          className="btn-ghost theme-toggle"
+          onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
+          title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+        >
+          {theme === 'dark' ? 'Claro' : 'Oscuro'}
+        </button>
       </div>
 
       <div className="mobile-url-bar">

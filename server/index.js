@@ -19,6 +19,7 @@ const rooms = new Map();
 const MAX_QUEUE   = 50;
 const MAX_MSG_LEN = 500;
 const SYNC_COOLDOWN = 100; // ms entre eventos play/pause/seek por socket
+const ALLOWED_REACTIONS = new Set(['👍','❤️','😂','😮','😢','🔥','👏','🎵']);
 
 // Solo devuelve — nunca crea. La creación ocurre únicamente en join-room.
 function getRoom(roomId) {
@@ -117,7 +118,8 @@ io.on('connection', (socket) => {
         currentTime: 0,
         lastUpdate: Date.now(),
         queue: [],
-        messages: []
+        messages: [],
+        nextMsgId: 0
       });
     }
     const room = rooms.get(roomId);
@@ -304,16 +306,38 @@ io.on('connection', (socket) => {
     }
 
     const msg = {
+      id:        room.nextMsgId++,
       name:      username,
       message:   type === 'text' ? message.trim() : '',
       type:      type,
       url:       url || null,
       replyTo:   sanitizedReply,
-      timestamp: Date.now()
+      timestamp: Date.now(),
+      reactions: {}
     };
     room.messages.push(msg);
     if (room.messages.length > 100) room.messages.shift();
     io.to(currentRoom).emit('chat-message', msg);
+  }));
+
+  socket.on('react-message', guard(({ msgId, emoji }) => {
+    if (!currentRoom) return;
+    if (typeof msgId !== 'number' || typeof emoji !== 'string') return;
+    if (!ALLOWED_REACTIONS.has(emoji)) return;
+    const room = getRoom(currentRoom);
+    if (!room) return;
+    const msg = room.messages.find(m => m.id === msgId);
+    if (!msg) return;
+    if (!msg.reactions) msg.reactions = {};
+    if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
+    const idx = msg.reactions[emoji].indexOf(username);
+    if (idx === -1) {
+      msg.reactions[emoji].push(username);
+    } else {
+      msg.reactions[emoji].splice(idx, 1);
+      if (msg.reactions[emoji].length === 0) delete msg.reactions[emoji];
+    }
+    io.to(currentRoom).emit('reactions-updated', { msgId, reactions: msg.reactions });
   }));
 
   socket.on('leave-room', guard(() => {
