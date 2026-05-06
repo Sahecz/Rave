@@ -188,6 +188,13 @@ export default function Chat({ name, messages }) {
 
         {items.map((item, i) => {
           if (item._sys) {
+            if (item.msg.subtype === 'now-playing') {
+              return (
+                <div key={i} className="msg-system msg-now-playing">
+                  <span>▶ {item.msg.message} <em>{item.msg.title}</em></span>
+                </div>
+              );
+            }
             return (
               <div key={i} className="msg-system">
                 <span>{item.msg.message}</span>

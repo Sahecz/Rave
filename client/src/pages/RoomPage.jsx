@@ -37,7 +37,8 @@ export default function RoomPage() {
   const { roomId } = useParams();
   const navigate = useNavigate();
   const [users, setUsers] = useState([]);
-  const [videoId, setVideoId] = useState(null);
+  const [videoId, setVideoId]   = useState(null);
+  const [platform, setPlatform] = useState('youtube');
   const [initialState, setInitialState] = useState(null);
   const [queue, setQueue] = useState([]);
   const [messages, setMessages] = useState([]);
@@ -68,8 +69,9 @@ export default function RoomPage() {
 
     socket.emit('join-room', { roomId, name });
 
-    socket.on('room-state', ({ videoId, isPlaying, currentTime, users, queue, messages }) => {
+    socket.on('room-state', ({ videoId, platform, isPlaying, currentTime, users, queue, messages }) => {
       setVideoId(videoId);
+      setPlatform(platform || 'youtube');
       setUsers(users);
       setQueue(queue || []);
       setMessages(messages || []);
@@ -86,9 +88,20 @@ export default function RoomPage() {
       setMessages(prev => [...prev, { type: 'system', message: `${left} salió`, timestamp: Date.now() }]);
     });
 
-    socket.on('video-change', ({ videoId }) => {
+    socket.on('video-change', ({ videoId, platform, title }) => {
       setVideoId(videoId);
+      setPlatform(platform || 'youtube');
       setInitialState(null);
+      if (title && videoId) {
+        const label = platform === 'twitch-live' ? 'En vivo' : 'Reproduciendo ahora';
+        setMessages(prev => [...prev, {
+          type: 'system',
+          subtype: 'now-playing',
+          message: label,
+          title,
+          timestamp: Date.now()
+        }]);
+      }
     });
     socket.on('queue-updated', ({ queue }) => setQueue(queue));
     socket.on('chat-message', (msg) => {
@@ -127,10 +140,24 @@ export default function RoomPage() {
     return match ? match[1] : null;
   };
 
+  const extractTwitchInfo = (url) => {
+    const vodMatch = url.match(/twitch\.tv\/videos\/(\d+)/);
+    if (vodMatch) return { platform: 'twitch-vod', id: vodMatch[1] };
+    const liveMatch = url.match(/twitch\.tv\/([a-zA-Z0-9_]{1,25})\/?$/);
+    if (liveMatch && liveMatch[1] !== 'videos') return { platform: 'twitch-live', id: liveMatch[1] };
+    return null;
+  };
+
   const playNow = () => {
+    const twitch = extractTwitchInfo(urlInput);
+    if (twitch) {
+      socket.emit('video-change', { videoId: twitch.id, platform: twitch.platform });
+      setUrlInput('');
+      return;
+    }
     const id = extractVideoId(urlInput);
-    if (!id) return alert('URL de YouTube inválida');
-    socket.emit('video-change', { videoId: id });
+    if (!id) return alert('URL de YouTube o Twitch inválida');
+    socket.emit('video-change', { videoId: id, platform: 'youtube' });
     setUrlInput('');
   };
 
@@ -221,7 +248,7 @@ export default function RoomPage() {
         </button>
         <div className="url-bar">
           <input
-            placeholder="Link de YouTube o playlist..."
+            placeholder="YouTube, Twitch o playlist..."
             value={urlInput}
             onChange={e => setUrlInput(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && playNow()}
@@ -247,7 +274,7 @@ export default function RoomPage() {
 
       <div className="mobile-url-bar">
         <input
-          placeholder="Link de YouTube o playlist..."
+          placeholder="YouTube, Twitch o playlist..."
           value={urlInput}
           onChange={e => setUrlInput(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && playNow()}
@@ -257,7 +284,7 @@ export default function RoomPage() {
       </div>
 
       <div className="room-body">
-        <Player videoId={videoId} initialState={initialState} />
+        <Player videoId={videoId} platform={platform} initialState={initialState} />
 
         <div className="right-panel">
           <div className="tabs">

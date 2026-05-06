@@ -940,6 +940,14 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
   white-space: nowrap;
 }
 
+.msg-now-playing span {
+  color: var(--accent);
+}
+.msg-now-playing em {
+  font-style: italic;
+  font-weight: 600;
+}
+
 /* ─────────────────────────────────────────
    TYPING INDICATOR
 ───────────────────────────────────────── */

@@ -58,11 +58,12 @@ function playNext(roomId, room) {
     return;
   }
   const next = room.queue.shift();
-  room.videoId = next.videoId;
-  room.isPlaying = false;
+  room.videoId     = next.videoId;
+  room.platform    = 'youtube';
+  room.isPlaying   = false;
   room.currentTime = 0;
-  room.lastUpdate = Date.now();
-  io.to(roomId).emit('video-change', { videoId: next.videoId });
+  room.lastUpdate  = Date.now();
+  io.to(roomId).emit('video-change', { videoId: next.videoId, platform: 'youtube', title: next.title || null });
   io.to(roomId).emit('queue-updated', { queue: room.queue });
 }
 
@@ -114,6 +115,7 @@ io.on('connection', (socket) => {
       rooms.set(roomId, {
         users: new Map(),
         videoId: null,
+        platform: 'youtube',
         isPlaying: false,
         currentTime: 0,
         lastUpdate: Date.now(),
@@ -127,6 +129,7 @@ io.on('connection', (socket) => {
 
     socket.emit('room-state', {
       videoId:     room.videoId,
+      platform:    room.platform,
       isPlaying:   room.isPlaying,
       currentTime: getRoomCurrentTime(room),
       users:       Array.from(room.users.values()),
@@ -140,15 +143,29 @@ io.on('connection', (socket) => {
     });
   }));
 
-  socket.on('video-change', guard(({ videoId }) => {
+  socket.on('video-change', guard(async ({ videoId, platform = 'youtube' }) => {
     if (!currentRoom) return;
-    const room = getRoom(currentRoom);
+    const roomId = currentRoom;
+    const room   = getRoom(roomId);
     if (!room) return;
+    const validPlatforms = new Set(['youtube', 'twitch-live', 'twitch-vod']);
     room.videoId     = videoId;
+    room.platform    = validPlatforms.has(platform) ? platform : 'youtube';
     room.isPlaying   = false;
     room.currentTime = 0;
     room.lastUpdate  = Date.now();
-    io.to(currentRoom).emit('video-change', { videoId });
+
+    let title = null;
+    if (room.platform === 'youtube') {
+      title = await fetchVideoTitle(videoId);
+      if (!currentRoom || currentRoom !== roomId) return; // usuario salió durante el fetch
+    } else if (room.platform === 'twitch-live') {
+      title = videoId; // el channel name es el identificador
+    } else if (room.platform === 'twitch-vod') {
+      title = `VOD ${videoId}`;
+    }
+
+    io.to(roomId).emit('video-change', { videoId, platform: room.platform, title });
   }));
 
   socket.on('add-to-queue', guard(async ({ videoId, title: providedTitle }) => {

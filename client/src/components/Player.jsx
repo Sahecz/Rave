@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import YouTube from 'react-youtube';
 import socket from '../socket';
+import TwitchPlayer from './TwitchPlayer';
 
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 
-export default function Player({ videoId, initialState }) {
+export default function Player({ videoId, platform = 'youtube', initialState }) {
   const playerRef = useRef(null);
   const isSyncing = useRef(false);
   const pendingState = useRef(null);
@@ -117,8 +118,16 @@ export default function Player({ videoId, initialState }) {
         <div className="placeholder-content">
           <div className="placeholder-ring">▶</div>
           <h3>Nada reproduciéndose</h3>
-          <p>Pega un link de YouTube en la barra de arriba o agrega algo a la cola.</p>
+          <p>Pega un link de YouTube o Twitch en la barra de arriba.</p>
         </div>
+      </div>
+    );
+  }
+
+  if (platform === 'twitch-live' || platform === 'twitch-vod') {
+    return (
+      <div className="player-wrapper">
+        <TwitchPlayer mediaId={videoId} platform={platform} initialState={initialState} />
       </div>
     );
   }
