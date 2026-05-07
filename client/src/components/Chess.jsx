@@ -6,7 +6,7 @@ function computeBoardWidth() {
   return Math.min(window.innerWidth - 80, 440);
 }
 
-export default function ChessGame({ white, black, myColor, fen, gameStatus, winner, endReason, onMove, onEnd, onResign, onClose }) {
+export default function ChessGame({ white, black, myColor, fen, gameStatus, winner, endReason, onMove, onEnd, onResign, onMinimize, onClose }) {
   const engineRef = useRef(null);
   const [displayFen, setDisplayFen] = useState('start');
   const [infoText, setInfoText] = useState('');
@@ -87,6 +87,11 @@ export default function ChessGame({ white, black, myColor, fen, gameStatus, winn
   return (
     <div className="chess-overlay">
       <div className="chess-modal">
+        <div className="chess-modal-topbar">
+          {onMinimize && (
+            <button className="chess-topbar-btn btn-ghost" onClick={onMinimize} title="Minimizar">−</button>
+          )}
+        </div>
         <div className="chess-header">
           <div className="chess-players-row">
             <span className={`chess-chip${orientation === 'black' ? ' chess-chip-me' : ''}`}>♟ {black}</span>

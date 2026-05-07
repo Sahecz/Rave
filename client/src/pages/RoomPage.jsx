@@ -53,6 +53,16 @@ export default function RoomPage() {
   const setTab = (tab) => { activeTabRef.current = tab; setActiveTab(tab); };
   const [chessGame, setChessGame] = useState(null);
   // { white, black, myColor: 'w'|'b'|null, fen, gameStatus: 'active'|'ended', winner, endReason }
+  const [chessMinimized, setChessMinimizedState] = useState(false);
+  const [chessBadge, setChessBadge] = useState(false);
+  const [panelWidth, setPanelWidth] = useState(() => parseInt(localStorage.getItem('rave-panel-width') || '300', 10));
+  const chessMinimizedRef = useRef(false);
+  const chessMyColorRef   = useRef(null);
+  const panelResizingRef  = useRef(false);
+  const panelStartXRef    = useRef(0);
+  const panelStartWRef    = useRef(0);
+
+  const setChessMinimized = (val) => { chessMinimizedRef.current = val; setChessMinimizedState(val); };
 
   useEffect(() => {
     const savedName = sessionStorage.getItem('rave-name');
@@ -66,6 +76,20 @@ export default function RoomPage() {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('rave-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    const onMove = (e) => {
+      if (!panelResizingRef.current) return;
+      const delta = panelStartXRef.current - e.clientX;
+      const newW = Math.min(Math.max(panelStartWRef.current + delta, 220), window.innerWidth * 0.55);
+      setPanelWidth(newW);
+      localStorage.setItem('rave-panel-width', Math.round(newW));
+    };
+    const onUp = () => { panelResizingRef.current = false; };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+  }, []);
 
   useEffect(() => {
     if (!name) return;
@@ -123,13 +147,21 @@ export default function RoomPage() {
 
     socket.on('chess-start', ({ white, black, inviteId }) => {
       const myColor = name === white ? 'w' : name === black ? 'b' : null;
+      chessMyColorRef.current = myColor;
       setChessGame({ white, black, myColor, fen: 'start', gameStatus: 'active', winner: null, endReason: null });
+      setChessMinimized(false);
+      setChessBadge(false);
       setMessages(prev => prev.map(m => m.type === 'chess-invite' && m.inviteId === inviteId ? { ...m, accepted: true } : m));
       setTab('chat');
     });
 
     socket.on('chess-move', ({ fen }) => {
       setChessGame(prev => prev ? { ...prev, fen } : prev);
+      const myColor = chessMyColorRef.current;
+      if (myColor && fen.split(' ')[1] === myColor && chessMinimizedRef.current) {
+        setChessBadge(true);
+        setMessages(m => [...m, { type: 'system', message: '¡Es tu turno de mover! ♟', timestamp: Date.now() }]);
+      }
     });
 
     socket.on('chess-declined', ({ inviteId }) => {
@@ -312,7 +344,15 @@ export default function RoomPage() {
       <div className="room-body">
         <Player videoId={videoId} platform={platform} initialState={initialState} />
 
-        <div className="right-panel">
+        <div
+          className="panel-resize-handle"
+          onMouseDown={e => {
+            panelResizingRef.current = true;
+            panelStartXRef.current = e.clientX;
+            panelStartWRef.current = panelWidth;
+          }}
+        />
+        <div className="right-panel" style={{ width: panelWidth, flexShrink: 0 }}>
           <div className="tabs">
             <button
               className={`tab ${activeTab === 'queue' ? 'active' : ''}`}
@@ -343,7 +383,7 @@ export default function RoomPage() {
         </div>
       </div>
 
-      {chessGame && (
+      {chessGame && !chessMinimized && (
         <ChessGame
           white={chessGame.white}
           black={chessGame.black}
@@ -355,8 +395,19 @@ export default function RoomPage() {
           onMove={fen => socket.emit('chess-move', { fen })}
           onEnd={(reason, winner) => socket.emit('chess-end', { reason, winner })}
           onResign={() => socket.emit('chess-resign')}
-          onClose={() => setChessGame(null)}
+          onMinimize={() => setChessMinimized(true)}
+          onClose={() => { setChessGame(null); setChessMinimized(false); setChessBadge(false); }}
         />
+      )}
+      {chessGame && chessMinimized && (
+        <div
+          className="chess-fab"
+          onClick={() => { setChessMinimized(false); setChessBadge(false); }}
+          title="Abrir ajedrez"
+        >
+          ♟
+          {chessBadge && <span className="chess-fab-badge">!</span>}
+        </div>
       )}
     </div>
   );

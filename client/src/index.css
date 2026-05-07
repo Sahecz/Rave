@@ -375,12 +375,34 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
 /* ─────────────────────────────────────────
    RIGHT PANEL + TABS
 ───────────────────────────────────────── */
+.panel-resize-handle {
+  width: 5px;
+  flex-shrink: 0;
+  cursor: ew-resize;
+  background: transparent;
+  position: relative;
+  transition: background 0.15s;
+}
+.panel-resize-handle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  left: 2px;
+  width: 1px;
+  background: var(--border);
+  transition: background 0.15s, width 0.15s, left 0.15s;
+}
+.panel-resize-handle:hover::after {
+  left: 1px;
+  width: 3px;
+  background: var(--accent);
+}
+
 .right-panel {
   width: 300px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--border);
   background: var(--surface-1);
   overflow: hidden;
 }
@@ -719,42 +741,80 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
 
 .chat-input {
   display: flex;
-  align-items: flex-end;
-  gap: 0.4rem;
-  padding: 0.6rem;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.45rem 0.55rem 0.6rem;
   border-top: 1px solid var(--border-sub);
   flex-shrink: 0;
   background: var(--surface-1);
 }
 
-.chat-input textarea {
-  flex: 1;
-  resize: none;
-  overflow: hidden;
-  min-height: unset;
-  max-height: 8rem;
-  overflow-y: auto;
-  line-height: 1.4;
-  padding: 0.45rem 0.6rem;
-  border-radius: var(--radius);
-  font-family: inherit;
-  font-size: inherit;
+.chat-input-tools {
+  display: flex;
+  gap: 0.2rem;
 }
 
+.chat-input-field {
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.2rem 0.3rem 0.2rem 0.7rem;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.chat-input-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-dim);
+}
+
+.chat-input-field textarea {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  max-height: 8rem;
+  overflow-y: auto;
+  line-height: 1.45;
+  padding: 0.42rem 0;
+  font-family: inherit;
+  font-size: 0.875rem;
+  color: var(--text-1);
+}
+
+.chat-input-field textarea::placeholder { color: var(--text-3); }
+
 .chat-send-btn {
-  padding: 0.6rem 0.85rem;
+  width: 2rem;
+  height: 2rem;
+  min-width: 2rem;
+  border-radius: 50%;
+  padding: 0;
   font-size: 0.85rem;
-  border-radius: var(--radius);
-  line-height: 1;
+  flex-shrink: 0;
+  align-self: flex-end;
+  margin-bottom: 0.18rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .chat-icon-btn {
-  padding: 0.5rem 0.55rem;
-  font-size: 0.72rem;
+  padding: 0.28rem 0.48rem;
+  font-size: 0.7rem;
   font-weight: 700;
   border-radius: var(--radius-sm);
   flex-shrink: 0;
+  opacity: 0.65;
+  transition: opacity 0.12s;
 }
+
+.chat-icon-btn:hover:not(:disabled) { opacity: 1; }
+.chat-icon-btn:disabled { opacity: 0.3; cursor: default; }
 
 .theme-toggle {
   padding: 0.3rem 0.65rem;
@@ -1385,9 +1445,9 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
   }
 
   /* ── Right panel — ancho completo, resto del espacio ── */
+  .panel-resize-handle { display: none; }
   .right-panel {
-    width: 100%;
-    border-left: none;
+    width: 100% !important;
     border-top: 1px solid var(--border);
     flex: 1;
     min-height: 0;
@@ -1430,6 +1490,45 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
 
 /* ── Chess Overlay ─────────────────────────────────────────────────────────── */
 
+/* ── Chess FAB (minimizado) ── */
+.chess-fab {
+  position: fixed;
+  bottom: 1.5rem;
+  right: 1.5rem;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--surface-1);
+  border: 2px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  cursor: pointer;
+  z-index: 150;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s, box-shadow 0.15s;
+  user-select: none;
+}
+.chess-fab:hover { transform: scale(1.08); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6); }
+
+.chess-fab-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--bg);
+}
+
 .chess-overlay {
   position: fixed;
   inset: 0;
@@ -1445,12 +1544,28 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 1.25rem;
+  padding: 1rem 1.25rem 1.25rem;
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.75rem;
   width: min(90vw, 500px);
 }
+
+.chess-modal-topbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -0.25rem;
+}
+
+.chess-topbar-btn {
+  padding: 0.2rem 0.55rem;
+  font-size: 1rem;
+  font-weight: 400;
+  border-radius: var(--radius-sm);
+  opacity: 0.55;
+  line-height: 1;
+}
+.chess-topbar-btn:hover { opacity: 1; }
 
 .chess-header {
   display: flex;

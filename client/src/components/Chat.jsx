@@ -316,55 +316,53 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
       )}
 
       <div className="chat-input">
-        <button
-          className="btn-ghost chat-icon-btn"
-          onClick={onChessInvite}
-          title="Retar al ajedrez"
-          disabled={chessActive}
-        >
-          ♟
-        </button>
-        <button
-          className="btn-ghost chat-icon-btn"
-          onClick={() => setShowGiphy(v => !v)}
-          title="GIF"
-        >
-          GIF
-        </button>
-        <button
-          className="btn-ghost chat-icon-btn"
-          onClick={() => fileRef.current.click()}
-          title="Foto"
-        >
-          📷
-        </button>
-        <input
-          type="file"
-          ref={fileRef}
-          accept="image/*"
-          style={{ display: 'none' }}
-          onChange={onFileChange}
-        />
-        <textarea
-          ref={inputRef}
-          placeholder="Mensaje..."
-          value={input}
-          rows={1}
-          onChange={e => {
-            setInput(e.target.value);
-            emitTyping();
-            e.target.style.height = 'auto';
-            e.target.style.height = e.target.scrollHeight + 'px';
-          }}
-          onKeyDown={e => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              sendText();
-            }
-          }}
-          onPaste={onPaste}
-        />
-        <button className="chat-send-btn" onClick={sendText}>↑</button>
+        <div className="chat-input-tools">
+          <button
+            className="btn-ghost chat-icon-btn"
+            onClick={onChessInvite}
+            title="Retar al ajedrez"
+            disabled={chessActive}
+          >♟</button>
+          <button
+            className="btn-ghost chat-icon-btn"
+            onClick={() => setShowGiphy(v => !v)}
+            title="GIF"
+          >GIF</button>
+          <button
+            className="btn-ghost chat-icon-btn"
+            onClick={() => fileRef.current.click()}
+            title="Foto"
+          >📷</button>
+          <input
+            type="file"
+            ref={fileRef}
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={onFileChange}
+          />
+        </div>
+        <div className="chat-input-field">
+          <textarea
+            ref={inputRef}
+            placeholder="Mensaje..."
+            value={input}
+            rows={1}
+            onChange={e => {
+              setInput(e.target.value);
+              emitTyping();
+              e.target.style.height = 'auto';
+              e.target.style.height = e.target.scrollHeight + 'px';
+            }}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendText();
+              }
+            }}
+            onPaste={onPaste}
+          />
+          <button className="chat-send-btn" onClick={sendText}>↑</button>
+        </div>
       </div>
     </div>
   );
