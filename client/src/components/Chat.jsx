@@ -21,7 +21,7 @@ function getUserHue(name) {
   return (hash * 137) % 360;
 }
 
-export default function Chat({ name, messages }) {
+export default function Chat({ name, messages, chessActive, onChessInvite, onChessAccept, onChessDecline }) {
   const [input, setInput]             = useState('');
   const [showGiphy, setShowGiphy]     = useState(false);
   const [lightbox, setLightbox]       = useState(null);
@@ -75,12 +75,12 @@ export default function Chat({ name, messages }) {
     if (last.name) setTypingUsers(prev => prev.filter(n => n !== last.name));
   }, [messages]);
 
-  // Agrupar mensajes consecutivos del mismo autor; aislar mensajes de sistema
+  // Agrupar mensajes consecutivos del mismo autor; aislar mensajes de sistema y de ajedrez
   const items = useMemo(() => {
     const result = [];
     let group = null;
     for (const msg of messages) {
-      if (msg.type === 'system') {
+      if (msg.type === 'system' || msg.type === 'chess-invite') {
         if (group) { result.push(group); group = null; }
         result.push({ _sys: true, msg });
       } else {
@@ -118,6 +118,7 @@ export default function Chat({ name, messages }) {
     stopTyping();
     setInput('');
     setReplyTo(null);
+    if (inputRef.current) inputRef.current.style.height = 'auto';
   };
 
   const sendGif = (url) => {
@@ -188,6 +189,32 @@ export default function Chat({ name, messages }) {
 
         {items.map((item, i) => {
           if (item._sys) {
+            if (item.msg.type === 'chess-invite') {
+              const { msg } = item;
+              const isInviter = msg.name === name;
+              const canRespond = !isInviter && !chessActive && !msg.declined && !msg.accepted;
+              return (
+                <div key={i} className="chess-invite-card">
+                  <span className="chess-invite-icon">♟</span>
+                  <div className="chess-invite-body">
+                    <span className="chess-invite-text">
+                      <strong>{msg.name}</strong> reta al ajedrez
+                    </span>
+                    {canRespond && (
+                      <div className="chess-invite-actions">
+                        <button onClick={() => onChessAccept(msg.inviteId)}>Aceptar</button>
+                        <button className="btn-ghost" onClick={() => onChessDecline(msg.inviteId)}>Rechazar</button>
+                      </div>
+                    )}
+                    {isInviter && !msg.declined && !msg.accepted && (
+                      <span className="chess-invite-status">Esperando respuesta...</span>
+                    )}
+                    {msg.accepted && <span className="chess-invite-status">¡En juego!</span>}
+                    {msg.declined && <span className="chess-invite-status">Rechazado</span>}
+                  </div>
+                </div>
+              );
+            }
             if (item.msg.subtype === 'now-playing') {
               return (
                 <div key={i} className="msg-system msg-now-playing">
@@ -291,6 +318,14 @@ export default function Chat({ name, messages }) {
       <div className="chat-input">
         <button
           className="btn-ghost chat-icon-btn"
+          onClick={onChessInvite}
+          title="Retar al ajedrez"
+          disabled={chessActive}
+        >
+          ♟
+        </button>
+        <button
+          className="btn-ghost chat-icon-btn"
           onClick={() => setShowGiphy(v => !v)}
           title="GIF"
         >
@@ -310,12 +345,23 @@ export default function Chat({ name, messages }) {
           style={{ display: 'none' }}
           onChange={onFileChange}
         />
-        <input
+        <textarea
           ref={inputRef}
           placeholder="Mensaje..."
           value={input}
-          onChange={e => { setInput(e.target.value); emitTyping(); }}
-          onKeyDown={e => e.key === 'Enter' && sendText()}
+          rows={1}
+          onChange={e => {
+            setInput(e.target.value);
+            emitTyping();
+            e.target.style.height = 'auto';
+            e.target.style.height = e.target.scrollHeight + 'px';
+          }}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              sendText();
+            }
+          }}
           onPaste={onPaste}
         />
         <button className="chat-send-btn" onClick={sendText}>↑</button>

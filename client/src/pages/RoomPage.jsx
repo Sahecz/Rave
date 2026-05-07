@@ -4,6 +4,7 @@ import socket from '../socket';
 import Player from '../components/Player';
 import Chat from '../components/Chat';
 import Queue from '../components/Queue';
+import ChessGame from '../components/Chess';
 
 const YT_KEY = import.meta.env.VITE_YOUTUBE_API_KEY;
 
@@ -50,6 +51,8 @@ export default function RoomPage() {
   const [activeTab, setActiveTab] = useState('queue');
   const activeTabRef = useRef('queue');
   const setTab = (tab) => { activeTabRef.current = tab; setActiveTab(tab); };
+  const [chessGame, setChessGame] = useState(null);
+  // { white, black, myColor: 'w'|'b'|null, fen, gameStatus: 'active'|'ended', winner, endReason }
 
   useEffect(() => {
     const savedName = sessionStorage.getItem('rave-name');
@@ -118,6 +121,25 @@ export default function RoomPage() {
       setMessages(prev => prev.map(m => m.id === msgId ? { ...m, reactions } : m));
     });
 
+    socket.on('chess-start', ({ white, black, inviteId }) => {
+      const myColor = name === white ? 'w' : name === black ? 'b' : null;
+      setChessGame({ white, black, myColor, fen: 'start', gameStatus: 'active', winner: null, endReason: null });
+      setMessages(prev => prev.map(m => m.type === 'chess-invite' && m.inviteId === inviteId ? { ...m, accepted: true } : m));
+      setTab('chat');
+    });
+
+    socket.on('chess-move', ({ fen }) => {
+      setChessGame(prev => prev ? { ...prev, fen } : prev);
+    });
+
+    socket.on('chess-declined', ({ inviteId }) => {
+      setMessages(prev => prev.map(m => m.type === 'chess-invite' && m.inviteId === inviteId ? { ...m, declined: true } : m));
+    });
+
+    socket.on('chess-end', ({ reason, winner }) => {
+      setChessGame(prev => prev ? { ...prev, gameStatus: 'ended', winner, endReason: reason } : null);
+    });
+
     return () => {
       socket.emit('leave-room');
       socket.off('room-state');
@@ -127,6 +149,10 @@ export default function RoomPage() {
       socket.off('queue-updated');
       socket.off('chat-message');
       socket.off('reactions-updated');
+      socket.off('chess-start');
+      socket.off('chess-move');
+      socket.off('chess-declined');
+      socket.off('chess-end');
     };
   }, [name, roomId]);
 
@@ -305,10 +331,33 @@ export default function RoomPage() {
 
           {activeTab === 'queue'
             ? <Queue queue={queue} hasVideo={!!videoId} />
-            : <Chat name={name} messages={messages} />
+            : <Chat
+                name={name}
+                messages={messages}
+                chessActive={!!chessGame}
+                onChessInvite={() => socket.emit('chess-invite')}
+                onChessAccept={inviteId => socket.emit('chess-accept', { inviteId })}
+                onChessDecline={inviteId => socket.emit('chess-decline', { inviteId })}
+              />
           }
         </div>
       </div>
+
+      {chessGame && (
+        <ChessGame
+          white={chessGame.white}
+          black={chessGame.black}
+          myColor={chessGame.myColor}
+          fen={chessGame.fen}
+          gameStatus={chessGame.gameStatus}
+          winner={chessGame.winner}
+          endReason={chessGame.endReason}
+          onMove={fen => socket.emit('chess-move', { fen })}
+          onEnd={(reason, winner) => socket.emit('chess-end', { reason, winner })}
+          onResign={() => socket.emit('chess-resign')}
+          onClose={() => setChessGame(null)}
+        />
+      )}
     </div>
   );
 }

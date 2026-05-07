@@ -121,7 +121,8 @@ io.on('connection', (socket) => {
         lastUpdate: Date.now(),
         queue: [],
         messages: [],
-        nextMsgId: 0
+        nextMsgId: 0,
+        chess: null
       });
     }
     const room = rooms.get(roomId);
@@ -357,11 +358,98 @@ io.on('connection', (socket) => {
     io.to(currentRoom).emit('reactions-updated', { msgId, reactions: msg.reactions });
   }));
 
+  // ── Chess ──────────────────────────────────────────────────────────────────
+
+  function cleanupChess(room, roomId) {
+    if (!room.chess) return;
+    const c = room.chess;
+    const isPlayer = username === c.white || username === c.black;
+    if (!isPlayer && c.status !== 'pending') return;
+    if (c.status === 'active') {
+      const w = username === c.white ? c.black : c.white;
+      io.to(roomId).emit('chess-end', { reason: 'disconnect', winner: w });
+    } else if (c.status === 'pending' && c.white === username) {
+      io.to(roomId).emit('chess-declined', { inviteId: c.inviteId });
+    }
+    room.chess = null;
+  }
+
+  socket.on('chess-invite', guard(() => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room) return;
+    if (room.users.size < 2) return;
+    if (room.chess) return;
+
+    const inviteId = room.nextMsgId++;
+    room.chess = { status: 'pending', white: username, inviteId };
+
+    const msg = { id: inviteId, name: username, type: 'chess-invite', inviteId, timestamp: Date.now(), reactions: {} };
+    room.messages.push(msg);
+    if (room.messages.length > 100) room.messages.shift();
+    io.to(currentRoom).emit('chat-message', msg);
+  }));
+
+  socket.on('chess-accept', guard(({ inviteId }) => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room || !room.chess) return;
+    if (room.chess.status !== 'pending') return;
+    if (room.chess.inviteId !== inviteId) return;
+    if (room.chess.white === username) return;
+
+    room.chess.status = 'active';
+    room.chess.black = username;
+    io.to(currentRoom).emit('chess-start', { white: room.chess.white, black: username, inviteId });
+  }));
+
+  socket.on('chess-decline', guard(({ inviteId }) => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room || !room.chess) return;
+    if (room.chess.inviteId !== inviteId) return;
+    if (room.chess.white === username) return;
+
+    room.chess = null;
+    io.to(currentRoom).emit('chess-declined', { inviteId });
+  }));
+
+  socket.on('chess-move', guard(({ fen }) => {
+    if (!currentRoom) return;
+    if (typeof fen !== 'string' || fen.length > 200) return;
+    const room = getRoom(currentRoom);
+    if (!room || !room.chess || room.chess.status !== 'active') return;
+    if (username !== room.chess.white && username !== room.chess.black) return;
+    io.to(currentRoom).emit('chess-move', { fen });
+  }));
+
+  socket.on('chess-resign', guard(() => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room || !room.chess || room.chess.status !== 'active') return;
+    if (username !== room.chess.white && username !== room.chess.black) return;
+    const w = username === room.chess.white ? room.chess.black : room.chess.white;
+    room.chess = null;
+    io.to(currentRoom).emit('chess-end', { reason: 'resign', winner: w });
+  }));
+
+  socket.on('chess-end', guard(({ reason, winner }) => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room || !room.chess || room.chess.status !== 'active') return;
+    if (username !== room.chess.white && username !== room.chess.black) return;
+    room.chess = null;
+    io.to(currentRoom).emit('chess-end', { reason, winner: winner || null });
+  }));
+
+  // ───────────────────────────────────────────────────────────────────────────
+
   socket.on('leave-room', guard(() => {
     if (!currentRoom) return;
     const roomId = currentRoom;
     const room   = getRoom(roomId);
     if (room) {
+      cleanupChess(room, roomId);
       room.users.delete(socket.id);
       const users = Array.from(room.users.values());
       socket.to(roomId).emit('user-left', { name: username, users });
@@ -376,6 +464,7 @@ io.on('connection', (socket) => {
     const roomId = currentRoom;
     const room   = getRoom(roomId);
     if (room) {
+      cleanupChess(room, roomId);
       room.users.delete(socket.id);
       const users = Array.from(room.users.values());
       io.to(roomId).emit('user-left', { name: username, users });
