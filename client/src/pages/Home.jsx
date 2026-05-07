@@ -9,13 +9,13 @@ export default function Home() {
   const createRoom = () => {
     if (!name.trim()) return;
     const id = Math.random().toString(36).substring(2, 8).toUpperCase();
-    sessionStorage.setItem('rave-name', name.trim());
+    sessionStorage.setItem('syncro-name', name.trim());
     navigate(`/room/${id}`);
   };
 
   const joinRoom = () => {
     if (!name.trim() || !roomId.trim()) return;
-    sessionStorage.setItem('rave-name', name.trim());
+    sessionStorage.setItem('syncro-name', name.trim());
     navigate(`/room/${roomId.trim().toUpperCase()}`);
   };
 
@@ -23,7 +23,7 @@ export default function Home() {
     <div className="home">
       <div className="home-logo">
         <div className="home-logo-icon">▶</div>
-        <h1>Rave</h1>
+        <h1>Syncro</h1>
       </div>
       <p className="home-tagline">Watch YouTube together, in sync.</p>
 

@@ -26,6 +26,13 @@ function getRoom(roomId) {
   return rooms.get(roomId);
 }
 
+function findSocketId(room, targetName) {
+  for (const [sid, uname] of room.users) {
+    if (uname === targetName) return sid;
+  }
+  return null;
+}
+
 function getRoomCurrentTime(room) {
   if (room.isPlaying) {
     return room.currentTime + (Date.now() - room.lastUpdate) / 1000;
@@ -122,7 +129,8 @@ io.on('connection', (socket) => {
         queue: [],
         messages: [],
         nextMsgId: 0,
-        chess: null
+        chess: null,
+        voice: new Set()
       });
     }
     const room = rooms.get(roomId);
@@ -358,6 +366,50 @@ io.on('connection', (socket) => {
     io.to(currentRoom).emit('reactions-updated', { msgId, reactions: msg.reactions });
   }));
 
+  // ── Voice / WebRTC signaling ───────────────────────────────────────────────
+
+  socket.on('voice-join', guard(() => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room) return;
+    room.voice.add(username);
+    const others = Array.from(room.voice).filter(u => u !== username);
+    socket.emit('voice-users', { users: others });
+    socket.to(currentRoom).emit('voice-joined', { name: username });
+  }));
+
+  socket.on('voice-leave', guard(() => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room) return;
+    room.voice.delete(username);
+    io.to(currentRoom).emit('voice-left', { name: username });
+  }));
+
+  socket.on('webrtc-offer', guard(({ to, offer }) => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room) return;
+    const sid = findSocketId(room, to);
+    if (sid) io.to(sid).emit('webrtc-offer', { from: username, offer });
+  }));
+
+  socket.on('webrtc-answer', guard(({ to, answer }) => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room) return;
+    const sid = findSocketId(room, to);
+    if (sid) io.to(sid).emit('webrtc-answer', { from: username, answer });
+  }));
+
+  socket.on('webrtc-ice', guard(({ to, candidate }) => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room) return;
+    const sid = findSocketId(room, to);
+    if (sid) io.to(sid).emit('webrtc-ice', { from: username, candidate });
+  }));
+
   // ── Chess ──────────────────────────────────────────────────────────────────
 
   function cleanupChess(room, roomId) {
@@ -450,6 +502,10 @@ io.on('connection', (socket) => {
     const room   = getRoom(roomId);
     if (room) {
       cleanupChess(room, roomId);
+      if (room.voice.has(username)) {
+        room.voice.delete(username);
+        socket.to(roomId).emit('voice-left', { name: username });
+      }
       room.users.delete(socket.id);
       const users = Array.from(room.users.values());
       socket.to(roomId).emit('user-left', { name: username, users });
@@ -465,6 +521,10 @@ io.on('connection', (socket) => {
     const room   = getRoom(roomId);
     if (room) {
       cleanupChess(room, roomId);
+      if (room.voice.has(username)) {
+        room.voice.delete(username);
+        io.to(roomId).emit('voice-left', { name: username });
+      }
       room.users.delete(socket.id);
       const users = Array.from(room.users.values());
       io.to(roomId).emit('user-left', { name: username, users });

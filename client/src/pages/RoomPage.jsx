@@ -5,6 +5,7 @@ import Player from '../components/Player';
 import Chat from '../components/Chat';
 import Queue from '../components/Queue';
 import ChessGame from '../components/Chess';
+import { useVoiceChat } from '../hooks/useVoiceChat';
 
 const YT_KEY = import.meta.env.VITE_YOUTUBE_API_KEY;
 
@@ -46,7 +47,7 @@ export default function RoomPage() {
   const [urlInput, setUrlInput] = useState('');
   const [name, setName] = useState('');
   const [nameInput, setNameInput] = useState('');
-  const [theme, setTheme]   = useState(() => localStorage.getItem('rave-theme') || 'dark');
+  const [theme, setTheme]   = useState(() => localStorage.getItem('syncro-theme') || 'dark');
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState('queue');
   const activeTabRef = useRef('queue');
@@ -55,7 +56,8 @@ export default function RoomPage() {
   // { white, black, myColor: 'w'|'b'|null, fen, gameStatus: 'active'|'ended', winner, endReason }
   const [chessMinimized, setChessMinimizedState] = useState(false);
   const [chessBadge, setChessBadge] = useState(false);
-  const [panelWidth, setPanelWidth] = useState(() => parseInt(localStorage.getItem('rave-panel-width') || '300', 10));
+  const [panelWidth, setPanelWidth] = useState(() => parseInt(localStorage.getItem('syncro-panel-width') || '300', 10));
+  const [isDraggingPanel, setIsDraggingPanel] = useState(false);
   const chessMinimizedRef = useRef(false);
   const chessMyColorRef   = useRef(null);
   const panelResizingRef  = useRef(false);
@@ -64,8 +66,10 @@ export default function RoomPage() {
 
   const setChessMinimized = (val) => { chessMinimizedRef.current = val; setChessMinimizedState(val); };
 
+  const { inVoice, voiceUsers, isMuted, speaking, joinVoice, leaveVoice, toggleMute } = useVoiceChat(name);
+
   useEffect(() => {
-    const savedName = sessionStorage.getItem('rave-name');
+    const savedName = sessionStorage.getItem('syncro-name');
     if (savedName) setName(savedName);
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission();
@@ -74,7 +78,7 @@ export default function RoomPage() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('rave-theme', theme);
+    localStorage.setItem('syncro-theme', theme);
   }, [theme]);
 
   useEffect(() => {
@@ -83,9 +87,9 @@ export default function RoomPage() {
       const delta = panelStartXRef.current - e.clientX;
       const newW = Math.min(Math.max(panelStartWRef.current + delta, 220), window.innerWidth * 0.55);
       setPanelWidth(newW);
-      localStorage.setItem('rave-panel-width', Math.round(newW));
+      localStorage.setItem('syncro-panel-width', Math.round(newW));
     };
-    const onUp = () => { panelResizingRef.current = false; };
+    const onUp = () => { panelResizingRef.current = false; setIsDraggingPanel(false); };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
     return () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
@@ -136,7 +140,7 @@ export default function RoomPage() {
       if ('Notification' in window && msg.name !== name && Notification.permission === 'granted') {
         if (document.hidden || activeTabRef.current !== 'chat') {
           const body = msg.type === 'gif' ? '(GIF)' : msg.type === 'image' ? '(Foto)' : msg.message;
-          new Notification(`${msg.name} en Rave`, { body, icon: '/favicon.ico' });
+          new Notification(`${msg.name} en Syncro`, { body, icon: '/favicon.svg' });
         }
       }
     });
@@ -250,7 +254,7 @@ export default function RoomPage() {
       <div className="home">
         <div className="home-logo">
           <div className="home-logo-icon">▶</div>
-          <h1>Rave</h1>
+          <h1>Syncro</h1>
         </div>
         <p className="home-tagline">
           Sala <span style={{ fontFamily: 'monospace', color: 'var(--accent)', letterSpacing: '1px' }}>{roomId}</span>
@@ -263,7 +267,7 @@ export default function RoomPage() {
             onChange={e => setNameInput(e.target.value)}
             onKeyDown={e => {
               if (e.key === 'Enter' && nameInput.trim()) {
-                sessionStorage.setItem('rave-name', nameInput.trim());
+                sessionStorage.setItem('syncro-name', nameInput.trim());
                 setName(nameInput.trim());
               }
             }}
@@ -275,7 +279,7 @@ export default function RoomPage() {
             <button
               onClick={() => {
                 if (!nameInput.trim()) return;
-                sessionStorage.setItem('rave-name', nameInput.trim());
+                sessionStorage.setItem('syncro-name', nameInput.trim());
                 setName(nameInput.trim());
               }}
               disabled={!nameInput.trim()}
@@ -294,7 +298,7 @@ export default function RoomPage() {
   return (
     <div className="room">
       <div className="room-header">
-        <span className="room-logo" onClick={() => navigate('/')} title="Volver al inicio">RAVE</span>
+        <span className="room-logo" onClick={() => navigate('/')} title="Volver al inicio">SYNCRO</span>
         <div className="room-header-sep" />
         <button
           className={`room-id-btn ${copied ? 'room-id-copied' : ''}`}
@@ -316,10 +320,35 @@ export default function RoomPage() {
         </div>
         <div className="users">
           {users.map((u, i) => (
-            <span key={i} className="avatar" title={u} style={{ '--bubble-hue': getUserHue(u) }}>
+            <span
+              key={i}
+              className={`avatar${voiceUsers.includes(u) ? ' in-voice' : ''}${speaking[u] ? ' speaking' : ''}`}
+              title={u}
+              style={{ '--bubble-hue': getUserHue(u) }}
+            >
               {u[0]?.toUpperCase()}
             </span>
           ))}
+        </div>
+        <div className="voice-controls">
+          {!inVoice ? (
+            <button className="btn-ghost voice-btn" onClick={joinVoice} title="Unirse al chat de voz">
+              VOZ
+            </button>
+          ) : (
+            <>
+              <button
+                className={`btn-ghost voice-btn${isMuted ? ' voice-muted' : ''}`}
+                onClick={toggleMute}
+                title={isMuted ? 'Activar micrófono (Ctrl+D)' : 'Silenciar (Ctrl+D)'}
+              >
+                {isMuted ? 'SIL' : 'MIC'}
+              </button>
+              <button className="btn-ghost voice-btn voice-leave" onClick={leaveVoice} title="Salir de voz">
+                ✕
+              </button>
+            </>
+          )}
         </div>
         <button
           className="btn-ghost theme-toggle"
@@ -348,10 +377,14 @@ export default function RoomPage() {
           className="panel-resize-handle"
           onMouseDown={e => {
             panelResizingRef.current = true;
+            setIsDraggingPanel(true);
             panelStartXRef.current = e.clientX;
             panelStartWRef.current = panelWidth;
           }}
         />
+        {isDraggingPanel && (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 999, cursor: 'ew-resize' }} />
+        )}
         <div className="right-panel" style={{ width: panelWidth, flexShrink: 0 }}>
           <div className="tabs">
             <button

@@ -4,7 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import './index.css';
 
-const savedTheme = localStorage.getItem('rave-theme') || 'dark';
+const savedTheme = localStorage.getItem('syncro-theme') || 'dark';
 document.documentElement.setAttribute('data-theme', savedTheme);
 
 ReactDOM.createRoot(document.getElementById('root')).render(
