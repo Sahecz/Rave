@@ -15,7 +15,13 @@
       "Bash(Sort-Object)",
       "Bash(npm install *)",
       "Bash(node -e \"const { Chess } = require\\('chess.js'\\); const g = new Chess\\(\\); console.log\\(Object.getOwnPropertyNames\\(Object.getPrototypeOf\\(g\\)\\).filter\\(m => m !== 'constructor'\\).join\\(', '\\)\\);\")",
-      "Bash(npx vite *)"
+      "Bash(npx vite *)",
+      "PowerShell(cd \"C:\\\\Users\\\\USER\\\\Desktop\\\\Rave\\\\server\"; Get-ChildItem -File -Depth 0 | Where-Object { $_.Name -match '\\\\.\\(js|ts\\)$' } | Select-Object -ExpandProperty FullName)",
+      "Bash(Get-ChildItem -File)",
+      "Bash(Select-Object -ExpandProperty Name)",
+      "Bash(Get-ChildItem index.css)",
+      "Bash(Get-Content)",
+      "Bash(Measure-Object -Line)"
     ]
   }
 }

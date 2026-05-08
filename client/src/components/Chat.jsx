@@ -6,11 +6,85 @@ function formatTime(ts) {
   return new Date(ts).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
 }
 
+function fmt(s) {
+  return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+}
+
 function replyPreviewText(replyTo) {
   if (!replyTo) return '';
   if (replyTo.type === 'gif')   return '[GIF]';
   if (replyTo.type === 'image') return '[Foto]';
+  if (replyTo.type === 'voice') return '[Audio]';
   return replyTo.message;
+}
+
+function getWaveformBars(url) {
+  const seed = url ? url.slice(-24) : '';
+  return Array.from({ length: 22 }, (_, i) => {
+    let h = 0;
+    for (let j = 0; j < seed.length; j++) h = (h * 31 + seed.charCodeAt(j) + i * 7) >>> 0;
+    return 22 + (h % 62);
+  });
+}
+
+function VoicePlayer({ url }) {
+  const [playing, setPlaying]       = useState(false);
+  const [progress, setProgress]     = useState(0);
+  const [currentTime, setCurrent]   = useState(0);
+  const [duration, setDuration]     = useState(0);
+  const audioRef = useRef(null);
+  const bars = useMemo(() => getWaveformBars(url), [url]);
+
+  const toggle = () => {
+    const a = audioRef.current;
+    if (!a) return;
+    playing ? a.pause() : a.play();
+  };
+
+  const seek = (e) => {
+    if (!audioRef.current || !duration) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pct  = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    audioRef.current.currentTime = pct * duration;
+  };
+
+  return (
+    <div className="voice-player">
+      <button className="vp-btn" onClick={toggle}>
+        {playing
+          ? <svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor"><rect x="1" y="0" width="3" height="10"/><rect x="6" y="0" width="3" height="10"/></svg>
+          : <svg width="8" height="9" viewBox="0 0 10 10" fill="currentColor"><polygon points="1,0 10,5 1,10"/></svg>
+        }
+      </button>
+      <div className="vp-waveform" onClick={seek}>
+        {bars.map((h, i) => (
+          <div
+            key={i}
+            className={`vp-bar${progress > (i / bars.length) * 100 ? ' played' : ''}`}
+            style={{ height: `${h}%` }}
+          />
+        ))}
+      </div>
+      <span className="vp-time">{fmt(playing ? currentTime : (duration || 0))}</span>
+      <audio
+        ref={audioRef}
+        src={url}
+        onTimeUpdate={() => {
+          const a = audioRef.current;
+          if (!a || !a.duration) return;
+          setCurrent(a.currentTime);
+          setProgress((a.currentTime / a.duration) * 100);
+        }}
+        onLoadedMetadata={e => setDuration(e.target.duration)}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => {
+          setPlaying(false); setProgress(0); setCurrent(0);
+          if (audioRef.current) audioRef.current.currentTime = 0;
+        }}
+      />
+    </div>
+  );
 }
 
 const REACTIONS = ['👍','❤️','😂','😮','😢','🔥','👏','🎵'];
@@ -21,6 +95,8 @@ function getUserHue(name) {
   return (hash * 137) % 360;
 }
 
+const MAX_RECORDING_MS = 60_000;
+
 export default function Chat({ name, messages, chessActive, onChessInvite, onChessAccept, onChessDecline }) {
   const [input, setInput]             = useState('');
   const [showGiphy, setShowGiphy]     = useState(false);
@@ -28,10 +104,15 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
   const [replyTo, setReplyTo]         = useState(null);
   const [typingUsers, setTypingUsers]     = useState([]);
   const [openPickerFor, setOpenPickerFor] = useState(null);
-  const bottomRef     = useRef(null);
-  const fileRef       = useRef(null);
-  const typingTimeout = useRef(null);
-  const inputRef      = useRef(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSecs, setRecordingSecs] = useState(0);
+  const bottomRef        = useRef(null);
+  const fileRef          = useRef(null);
+  const typingTimeout    = useRef(null);
+  const inputRef         = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef   = useRef([]);
+  const recordingTimerRef = useRef(null);
 
   useEffect(() => {
     if (!lightbox) return;
@@ -142,6 +223,56 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
     e.target.value = '';
   };
 
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunksRef.current = [];
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : 'audio/webm';
+      const recorder = new MediaRecorder(stream, { mimeType });
+      mediaRecorderRef.current = recorder;
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunksRef.current.push(e.data); };
+      recorder.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: mimeType });
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const url = ev.target.result;
+          if (url.length > 5_000_000) return alert('El audio es demasiado largo');
+          socket.emit('chat-message', { type: 'voice', url, replyTo: replyTo || undefined });
+          setReplyTo(null);
+        };
+        reader.readAsDataURL(blob);
+        clearInterval(recordingTimerRef.current);
+        setRecordingSecs(0);
+        setIsRecording(false);
+      };
+      recorder.start(200);
+      setIsRecording(true);
+      setRecordingSecs(0);
+      let secs = 0;
+      recordingTimerRef.current = setInterval(() => {
+        secs += 1;
+        setRecordingSecs(secs);
+        if (secs >= MAX_RECORDING_MS / 1000) stopRecording();
+      }, 1000);
+    } catch {
+      alert('No se pudo acceder al micrófono');
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const toggleRecording = () => {
+    if (isRecording) stopRecording();
+    else startRecording();
+  };
+
   const onPaste = (e) => {
     const file = [...e.clipboardData.items]
       .find(i => i.kind === 'file' && i.type.startsWith('image/'))
@@ -165,6 +296,9 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
           onClick={() => setLightbox(b.url)}
         />
       );
+    }
+    if (b.type === 'voice') {
+      return <VoicePlayer url={b.url} />;
     }
     return b.message;
   };
@@ -246,7 +380,7 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
                     </div>
                   )}
                   <div className="msg-row">
-                    <span className={`msg-bubble ${b.type !== 'text' ? 'msg-bubble-media' : ''}`}>
+                    <span className={`msg-bubble ${b.type === 'gif' || b.type === 'image' ? 'msg-bubble-media' : ''} ${b.type === 'voice' ? 'msg-bubble-voice' : ''}`}>
                       {b.replyTo && (
                         <div className="msg-reply-quote">
                           <span className="msg-reply-quote-name">{b.replyTo.name}</span>
@@ -315,6 +449,15 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
         </div>
       )}
 
+      {isRecording && (
+        <div className="chat-recording-banner">
+          <span className="rec-banner-dot" />
+          <span className="rec-banner-label">Grabando</span>
+          <span className="rec-banner-time">
+            {fmt(recordingSecs)} / {fmt(MAX_RECORDING_MS / 1000)}
+          </span>
+        </div>
+      )}
       <div className="chat-input">
         <div className="chat-input-tools">
           <button
@@ -333,6 +476,13 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
             onClick={() => fileRef.current.click()}
             title="Foto"
           >📷</button>
+          <button
+            className={`btn-ghost chat-icon-btn${isRecording ? ' voice-recording' : ''}`}
+            onClick={toggleRecording}
+            title={isRecording ? 'Detener grabación' : 'Grabar audio'}
+          >
+            {isRecording ? <span className="rec-dot" /> : '🎤'}
+          </button>
           <input
             type="file"
             ref={fileRef}

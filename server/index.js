@@ -18,8 +18,10 @@ app.get('/health', (_req, res) => res.json({ ok: true }));
 const rooms = new Map();
 const MAX_QUEUE   = 50;
 const MAX_MSG_LEN = 500;
+const MAX_MEDIA_SIZE = 5_000_000;
 const SYNC_COOLDOWN = 100; // ms entre eventos play/pause/seek por socket
 const ALLOWED_REACTIONS = new Set(['👍','❤️','😂','😮','😢','🔥','👏','🎵']);
+const ALLOWED_MSG_TYPES = new Set(['text', 'gif', 'image', 'voice']);
 
 // Solo devuelve — nunca crea. La creación ocurre únicamente en join-room.
 function getRoom(roomId) {
@@ -312,13 +314,23 @@ io.on('connection', (socket) => {
     socket.to(currentRoom).emit('seek', { currentTime });
   }));
 
+  socket.on('clear-queue', guard(() => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room) return;
+    room.queue = [];
+    io.to(currentRoom).emit('queue-updated', { queue: room.queue });
+  }));
+
   socket.on('chat-message', guard(({ message, type, url, replyTo }) => {
     if (!currentRoom) return;
-    if (typeof type !== 'string') return;
+    if (typeof type !== 'string' || !ALLOWED_MSG_TYPES.has(type)) return;
     if (type === 'text') {
       if (typeof message !== 'string' || !message.trim()) return;
       if (message.length > MAX_MSG_LEN) return;
     }
+    if ((type === 'image' || type === 'voice' || type === 'gif') && typeof url !== 'string') return;
+    if ((type === 'image' || type === 'voice') && url.length > MAX_MEDIA_SIZE) return;
     const room = getRoom(currentRoom);
     if (!room) return;
 

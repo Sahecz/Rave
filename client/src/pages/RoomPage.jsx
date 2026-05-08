@@ -51,7 +51,10 @@ export default function RoomPage() {
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState('queue');
   const activeTabRef = useRef('queue');
-  const setTab = (tab) => { activeTabRef.current = tab; setActiveTab(tab); };
+  const setTab = (tab) => {
+    activeTabRef.current = tab;
+    setActiveTab(tab);
+  };
   const [chessGame, setChessGame] = useState(null);
   // { white, black, myColor: 'w'|'b'|null, fen, gameStatus: 'active'|'ended', winner, endReason }
   const [chessMinimized, setChessMinimizedState] = useState(false);
@@ -350,13 +353,18 @@ export default function RoomPage() {
             </>
           )}
         </div>
-        <button
-          className="btn-ghost theme-toggle"
+        <div
+          className={`theme-pill${theme === 'light' ? ' is-light' : ''}`}
           onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
+          role="button"
+          tabIndex={0}
           title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+          onKeyDown={e => e.key === 'Enter' && setTheme(t => t === 'dark' ? 'light' : 'dark')}
         >
-          {theme === 'dark' ? 'Claro' : 'Oscuro'}
-        </button>
+          <span className="pill-icon pill-moon">🌙</span>
+          <span className="pill-knob" />
+          <span className="pill-icon pill-sun">☀️</span>
+        </div>
       </div>
 
       <div className="mobile-url-bar">
@@ -399,20 +407,79 @@ export default function RoomPage() {
             >
               Chat
             </button>
+            <button
+              className={`tab ${activeTab === 'members' ? 'active' : ''}`}
+              onClick={() => setTab('members')}
+            >
+              Sala {users.length > 0 && <span className="tab-badge">{users.length}</span>}
+            </button>
           </div>
           <div className="tabs-divider" />
 
-          {activeTab === 'queue'
-            ? <Queue queue={queue} hasVideo={!!videoId} />
-            : <Chat
-                name={name}
-                messages={messages}
-                chessActive={!!chessGame}
-                onChessInvite={() => socket.emit('chess-invite')}
-                onChessAccept={inviteId => socket.emit('chess-accept', { inviteId })}
-                onChessDecline={inviteId => socket.emit('chess-decline', { inviteId })}
-              />
-          }
+          {activeTab === 'queue' && <Queue queue={queue} hasVideo={!!videoId} />}
+          {activeTab === 'chat' && (
+            <Chat
+              name={name}
+              messages={messages}
+              chessActive={!!chessGame}
+              onChessInvite={() => socket.emit('chess-invite')}
+              onChessAccept={inviteId => socket.emit('chess-accept', { inviteId })}
+              onChessDecline={inviteId => socket.emit('chess-decline', { inviteId })}
+            />
+          )}
+          {activeTab === 'members' && (
+            <div className="members-panel">
+              <div className="members-stats">
+                <span className="members-stat">
+                  <span className="stat-dot online" />
+                  {users.length} en sala
+                </span>
+                {voiceUsers.length > 0 && (
+                  <span className="members-stat">
+                    <span className="stat-dot voice" />
+                    {voiceUsers.length} en voz
+                  </span>
+                )}
+              </div>
+              <div className="members-scroll">
+                {users.map((u, i) => {
+                  const inVoice   = voiceUsers.includes(u);
+                  const isSpeaking = !!speaking[u];
+                  const isMe       = u === name;
+                  return (
+                    <div key={i} className="member-item">
+                      <div className="member-avatar-wrap">
+                        <span
+                          className={`member-avatar${inVoice ? ' in-voice' : ''}${isSpeaking ? ' speaking' : ''}`}
+                          style={{ '--bubble-hue': getUserHue(u) }}
+                        >
+                          {u[0]?.toUpperCase()}
+                        </span>
+                        <span className="member-status-dot" />
+                      </div>
+                      <div className="member-info">
+                        <span className="member-name">
+                          {u}{isMe && <span className="member-you"> · tú</span>}
+                        </span>
+                        {isSpeaking ? (
+                          <span className="member-sub speaking">
+                            <span className="speak-wave">
+                              <i className="speak-bar" /><i className="speak-bar" /><i className="speak-bar" />
+                            </span>
+                            Hablando
+                          </span>
+                        ) : inVoice ? (
+                          <span className="member-sub voice">En voz</span>
+                        ) : (
+                          <span className="member-sub">En sala</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
