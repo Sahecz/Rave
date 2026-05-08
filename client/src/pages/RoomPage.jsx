@@ -49,11 +49,16 @@ export default function RoomPage() {
   const [nameInput, setNameInput] = useState('');
   const [theme, setTheme]   = useState(() => localStorage.getItem('syncro-theme') || 'dark');
   const [copied, setCopied] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [activeTab, setActiveTab] = useState('queue');
-  const activeTabRef = useRef('queue');
+  const activeTabRef  = useRef('queue');
+  const faviconLinkRef = useRef(null);
+  const origFaviconRef = useRef(null);
+
   const setTab = (tab) => {
     activeTabRef.current = tab;
     setActiveTab(tab);
+    if (tab === 'chat') setUnreadCount(0);
   };
   const [chessGame, setChessGame] = useState(null);
   // { white, black, myColor: 'w'|'b'|null, fen, gameStatus: 'active'|'ended', winner, endReason }
@@ -83,6 +88,70 @@ export default function RoomPage() {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('syncro-theme', theme);
   }, [theme]);
+
+  // Save original favicon on mount; cleanup on unmount
+  useEffect(() => {
+    const link = document.querySelector("link[rel~='icon']");
+    if (link) { faviconLinkRef.current = link; origFaviconRef.current = link.href; }
+    return () => {
+      document.title = 'Syncro';
+      if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => {});
+    };
+  }, []);
+
+  // Update tab title, favicon badge, and taskbar badge on unread change
+  useEffect(() => {
+    if (unreadCount === 0) {
+      document.title = 'Syncro';
+      if (faviconLinkRef.current && origFaviconRef.current) {
+        faviconLinkRef.current.href = origFaviconRef.current;
+      }
+      if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => {});
+      return;
+    }
+
+    document.title = `(${unreadCount}) Syncro`;
+    if ('setAppBadge' in navigator) navigator.setAppBadge(unreadCount).catch(() => {});
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 32; canvas.height = 32;
+    const ctx = canvas.getContext('2d');
+    const drawBadge = () => {
+      ctx.fillStyle = '#e53935';
+      ctx.beginPath();
+      ctx.arc(24, 8, 7.5, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 9px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(unreadCount > 9 ? '9+' : String(unreadCount), 24, 8);
+      if (faviconLinkRef.current) faviconLinkRef.current.href = canvas.toDataURL('image/png');
+    };
+    const img = new Image();
+    img.onload = () => { ctx.drawImage(img, 0, 0, 32, 32); drawBadge(); };
+    img.onerror = () => {
+      ctx.fillStyle = '#e53935';
+      ctx.roundRect(0, 0, 32, 32, 8);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('▶', 16, 17);
+      drawBadge();
+    };
+    img.src = '/favicon.svg';
+  }, [unreadCount]);
+
+  // Clear badges when tab regains focus and chat is active
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden && activeTabRef.current === 'chat') setUnreadCount(0);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
 
   useEffect(() => {
     const onMove = (e) => {
@@ -140,9 +209,10 @@ export default function RoomPage() {
     socket.on('queue-updated', ({ queue }) => setQueue(queue));
     socket.on('chat-message', (msg) => {
       setMessages(prev => [...prev, msg]);
-      if ('Notification' in window && msg.name !== name && Notification.permission === 'granted') {
-        if (document.hidden || activeTabRef.current !== 'chat') {
-          const body = msg.type === 'gif' ? '(GIF)' : msg.type === 'image' ? '(Foto)' : msg.message;
+      if (msg.name !== name && (document.hidden || activeTabRef.current !== 'chat')) {
+        setUnreadCount(prev => prev + 1);
+        if ('Notification' in window && Notification.permission === 'granted') {
+          const body = msg.type === 'gif' ? '(GIF)' : msg.type === 'image' ? '(Foto)' : msg.type === 'voice' ? '(Audio)' : msg.message;
           new Notification(`${msg.name} en Syncro`, { body, icon: '/favicon.svg' });
         }
       }
@@ -405,7 +475,7 @@ export default function RoomPage() {
               className={`tab ${activeTab === 'chat' ? 'active' : ''}`}
               onClick={() => setTab('chat')}
             >
-              Chat
+              Chat {unreadCount > 0 && <span className="tab-badge tab-badge-unread">{unreadCount > 99 ? '99+' : unreadCount}</span>}
             </button>
             <button
               className={`tab ${activeTab === 'members' ? 'active' : ''}`}
