@@ -3,11 +3,10 @@ import YouTube from 'react-youtube';
 import socket from '../socket';
 import TwitchPlayer from './TwitchPlayer';
 
-const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-
 export default function Player({ videoId, platform = 'youtube', initialState }) {
   const playerRef = useRef(null);
   const isSyncing = useRef(false);
+  const isResumingFromHidden = useRef(false);
   const pendingState = useRef(null);
   const isPlayingRef = useRef(false);
   const lastKnownTime = useRef(0);
@@ -18,10 +17,14 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
     if (!playerRef.current) return;
     isSyncing.current = true;
     playerRef.current.seekTo(currentTime, true);
+    // FIX Bug 2: actualizar el estado de tracking después de sync,
+    // para que el detector de drift no detecte un falso salto
+    lastKnownTime.current = currentTime;
+    lastKnownTimestamp.current = Date.now();
     if (shouldPlay) {
       const p = playerRef.current.playVideo();
-      // iOS returns a rejected promise when there's no user gesture
-      if (isIOS && p && typeof p.catch === 'function') {
+      // FIX Bug 1: aplicar en todas las plataformas, no solo iOS
+      if (p && typeof p.catch === 'function') {
         p.catch(() => setNeedsTap(true));
       }
     } else {
@@ -65,15 +68,37 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
       if (!playerRef.current || !isPlayingRef.current || isSyncing.current) return;
       const currentTime = playerRef.current.getCurrentTime();
       const elapsed = (Date.now() - lastKnownTimestamp.current) / 1000;
-      const expectedTime = lastKnownTime.current + elapsed;
-      if (Math.abs(currentTime - expectedTime) > 2.5) {
-        socket.emit('seek', { currentTime });
+      // FIX Bug 2+3: si elapsed es muy grande, el tab estuvo suspendido;
+      // saltarse el chequeo y solo resetear el tracking para evitar seek falso
+      if (elapsed < 3) {
+        const expectedTime = lastKnownTime.current + elapsed;
+        if (Math.abs(currentTime - expectedTime) > 2.5) {
+          socket.emit('seek', { currentTime });
+        }
       }
       lastKnownTime.current = currentTime;
       lastKnownTimestamp.current = Date.now();
     }, 1000);
 
     return () => clearInterval(interval);
+  }, []);
+
+  // FIX Bug 3: cuando el tab vuelve al primer plano, el YouTube player
+  // puede disparar eventos de estado (de buffer→playing). Silenciar
+  // emisiones por 300ms y resetear el tracking para evitar seeks falsos.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden) {
+        isResumingFromHidden.current = true;
+        if (playerRef.current) {
+          lastKnownTime.current = playerRef.current.getCurrentTime();
+        }
+        lastKnownTimestamp.current = Date.now();
+        setTimeout(() => { isResumingFromHidden.current = false; }, 300);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
   const onReady = (e) => {
@@ -83,12 +108,16 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
       pendingState.current = null;
     } else {
       // Primer video cargado en la sesión sin estado de sync → autoplay
-      e.target.playVideo();
+      const p = e.target.playVideo();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => setNeedsTap(true));
+      }
     }
   };
 
   const onStateChange = (e) => {
-    if (isSyncing.current) return;
+    // FIX Bug 3: ignorar cambios de estado durante sync o al recuperar foco
+    if (isSyncing.current || isResumingFromHidden.current) return;
     const state = e.data;
     const currentTime = e.target.getCurrentTime();
 
