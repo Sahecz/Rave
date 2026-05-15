@@ -22,7 +22,9 @@
       "Bash(Get-ChildItem index.css)",
       "Bash(Get-Content)",
       "Bash(Measure-Object -Line)",
-      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\USER\\\\Desktop\\\\Rave\" -Recurse -Directory | Select-Object -First 20 | ForEach-Object { $_.FullName })"
+      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\USER\\\\Desktop\\\\Rave\" -Recurse -Directory | Select-Object -First 20 | ForEach-Object { $_.FullName })",
+      "Bash(Get-ChildItem C:\\\\Users\\\\USER\\\\Desktop\\\\rave\\\\server -Exclude node_modules)",
+      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\USER\\\\Desktop\\\\rave\\\\server\" | Where-Object { $_.Name -ne 'node_modules' } | Select-Object Name, Extension)"
     ]
   }
 }

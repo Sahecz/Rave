@@ -171,7 +171,9 @@ export default function RoomPage() {
   useEffect(() => {
     if (!name) return;
 
-    socket.emit('join-room', { roomId, name });
+    const joinRoom = () => socket.emit('join-room', { roomId, name });
+    joinRoom();
+    socket.on('connect', joinRoom); // re-unirse si el socket reconecta
 
     socket.on('room-state', ({ videoId, platform, isPlaying, currentTime, users, queue, messages }) => {
       setVideoId(videoId);
@@ -251,6 +253,7 @@ export default function RoomPage() {
     });
 
     return () => {
+      socket.off('connect', joinRoom);
       socket.emit('leave-room');
       socket.off('room-state');
       socket.off('user-joined');

@@ -10,6 +10,7 @@ const io = new Server(httpServer, {
   cors: { origin: clientUrl, methods: ['GET', 'POST'] },
   pingTimeout: 60000,
   pingInterval: 25000,
+  maxHttpBufferSize: 6 * 1024 * 1024, // 6MB — cubre imágenes (2MB → ~2.7MB base64) y voz (hasta 5MB)
 });
 
 app.use(cors());
