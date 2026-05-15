@@ -106,7 +106,10 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
   const [openPickerFor, setOpenPickerFor] = useState(null);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSecs, setRecordingSecs] = useState(0);
+  const [showScrollBtn, setShowScrollBtn] = useState(false);
   const bottomRef        = useRef(null);
+  const chatRef          = useRef(null);
+  const isAtBottomRef    = useRef(true);
   const fileRef          = useRef(null);
   const typingTimeout    = useRef(null);
   const inputRef         = useRef(null);
@@ -133,8 +136,24 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
   }, [openPickerFor]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (isAtBottomRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
   }, [messages, typingUsers]);
+
+  const onScroll = () => {
+    const el = chatRef.current;
+    if (!el) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    isAtBottomRef.current = atBottom;
+    setShowScrollBtn(!atBottom);
+  };
+
+  const scrollToBottom = () => {
+    isAtBottomRef.current = true;
+    setShowScrollBtn(false);
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
 
   useEffect(() => {
     const onTyping     = ({ name: n }) => setTypingUsers(prev => prev.includes(n) ? prev : [...prev, n]);
@@ -316,7 +335,7 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
         </div>
       )}
 
-      <div className="chat-messages" style={{ display: showGiphy ? 'none' : undefined }}>
+      <div className="chat-messages" ref={chatRef} onScroll={onScroll} style={{ display: showGiphy ? 'none' : undefined }}>
         {items.length === 0 && (
           <p className="chat-empty">Nadie ha dicho nada aún.<br />Di algo.</p>
         )}
@@ -434,6 +453,10 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
         )}
         <div ref={bottomRef} />
       </div>
+
+      {showScrollBtn && (
+        <button className="scroll-to-bottom-btn" onClick={scrollToBottom}>↓</button>
+      )}
 
       {showGiphy && (
         <GiphyPicker onSelect={sendGif} onClose={() => setShowGiphy(false)} />

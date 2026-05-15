@@ -703,6 +703,31 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
 .chat-messages::-webkit-scrollbar { width: 3px; }
 .chat-messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 
+.scroll-to-bottom-btn {
+  position: absolute;
+  bottom: 72px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  color: var(--text-1);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+  z-index: 10;
+  transition: background 0.15s, transform 0.15s;
+}
+.scroll-to-bottom-btn:hover {
+  background: var(--surface-4, var(--surface-3));
+  transform: translateY(-2px);
+}
+
 .chat-empty {
   color: var(--text-3);
   font-size: 0.82rem;

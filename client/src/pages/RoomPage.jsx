@@ -36,6 +36,7 @@ function getUserHue(name) {
 }
 
 export default function RoomPage() {
+  const MAX_CHAT = 25;
   const { roomId } = useParams();
   const navigate = useNavigate();
   const [users, setUsers] = useState([]);
@@ -177,18 +178,18 @@ export default function RoomPage() {
       setPlatform(platform || 'youtube');
       setUsers(users);
       setQueue(queue || []);
-      setMessages(messages || []);
+      setMessages((messages || []).slice(-MAX_CHAT));
       if (videoId) setInitialState({ isPlaying, currentTime });
     });
 
     socket.on('user-joined', ({ name: joined, users }) => {
       setUsers(users);
-      setMessages(prev => [...prev, { type: 'system', message: `${joined} se unió`, timestamp: Date.now() }]);
+      setMessages(prev => [...prev, { type: 'system', message: `${joined} se unió`, timestamp: Date.now() }].slice(-MAX_CHAT));
     });
 
     socket.on('user-left', ({ name: left, users }) => {
       setUsers(users);
-      setMessages(prev => [...prev, { type: 'system', message: `${left} salió`, timestamp: Date.now() }]);
+      setMessages(prev => [...prev, { type: 'system', message: `${left} salió`, timestamp: Date.now() }].slice(-MAX_CHAT));
     });
 
     socket.on('video-change', ({ videoId, platform, title }) => {
@@ -203,12 +204,12 @@ export default function RoomPage() {
           message: label,
           title,
           timestamp: Date.now()
-        }]);
+        }].slice(-MAX_CHAT));
       }
     });
     socket.on('queue-updated', ({ queue }) => setQueue(queue));
     socket.on('chat-message', (msg) => {
-      setMessages(prev => [...prev, msg]);
+      setMessages(prev => [...prev, msg].slice(-MAX_CHAT));
       if (msg.name !== name && (document.hidden || activeTabRef.current !== 'chat')) {
         setUnreadCount(prev => prev + 1);
         if ('Notification' in window && Notification.permission === 'granted') {
@@ -237,7 +238,7 @@ export default function RoomPage() {
       const myColor = chessMyColorRef.current;
       if (myColor && fen.split(' ')[1] === myColor && chessMinimizedRef.current) {
         setChessBadge(true);
-        setMessages(m => [...m, { type: 'system', message: '¡Es tu turno de mover! ♟', timestamp: Date.now() }]);
+        setMessages(m => [...m, { type: 'system', message: '¡Es tu turno de mover! ♟', timestamp: Date.now() }].slice(-MAX_CHAT));
       }
     });
 
@@ -487,7 +488,7 @@ export default function RoomPage() {
           <div className="tabs-divider" />
 
           {activeTab === 'queue' && <Queue queue={queue} hasVideo={!!videoId} />}
-          {activeTab === 'chat' && (
+          <div style={{ display: activeTab === 'chat' ? 'contents' : 'none' }}>
             <Chat
               name={name}
               messages={messages}
@@ -496,7 +497,7 @@ export default function RoomPage() {
               onChessAccept={inviteId => socket.emit('chess-accept', { inviteId })}
               onChessDecline={inviteId => socket.emit('chess-decline', { inviteId })}
             />
-          )}
+          </div>
           {activeTab === 'members' && (
             <div className="members-panel">
               <div className="members-stats">

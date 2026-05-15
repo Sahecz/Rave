@@ -8,6 +8,7 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
   const isSyncing = useRef(false);
   const isResumingFromHidden = useRef(false);
   const pendingState = useRef(null);
+  const pendingPlay = useRef(false);
   const isPlayingRef = useRef(false);
   const lastKnownTime = useRef(0);
   const lastKnownTimestamp = useRef(0);
@@ -22,12 +23,18 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
     lastKnownTime.current = currentTime;
     lastKnownTimestamp.current = Date.now();
     if (shouldPlay) {
-      const p = playerRef.current.playVideo();
-      // FIX Bug 1: aplicar en todas las plataformas, no solo iOS
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => setNeedsTap(true));
+      if (document.hidden) {
+        // El navegador bloquea play() en tabs en segundo plano — se aplica al volver al foco
+        pendingPlay.current = true;
+      } else {
+        pendingPlay.current = false;
+        const p = playerRef.current.playVideo();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => setNeedsTap(true));
+        }
       }
     } else {
+      pendingPlay.current = false;
       playerRef.current.pauseVideo();
       setNeedsTap(false);
     }
@@ -83,18 +90,37 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
     return () => clearInterval(interval);
   }, []);
 
-  // FIX Bug 3: cuando el tab vuelve al primer plano, el YouTube player
-  // puede disparar eventos de estado (de buffer→playing). Silenciar
-  // emisiones por 300ms y resetear el tracking para evitar seeks falsos.
+  // Cuando el tab vuelve al primer plano: si había un play pendiente (bloqueado por el
+  // navegador mientras estaba en segundo plano), se aplica ahora con tiempo ajustado.
+  // También se silencian emisiones de socket por 1s para evitar seeks falsos.
   useEffect(() => {
     const onVisibility = () => {
       if (!document.hidden) {
-        isResumingFromHidden.current = true;
-        if (playerRef.current) {
-          lastKnownTime.current = playerRef.current.getCurrentTime();
+        if (pendingPlay.current && playerRef.current) {
+          pendingPlay.current = false;
+          const elapsed = (Date.now() - lastKnownTimestamp.current) / 1000;
+          const adjustedTime = lastKnownTime.current + elapsed;
+          isSyncing.current = true;
+          isResumingFromHidden.current = true;
+          playerRef.current.seekTo(adjustedTime, true);
+          lastKnownTime.current = adjustedTime;
+          lastKnownTimestamp.current = Date.now();
+          const p = playerRef.current.playVideo();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => setNeedsTap(true));
+          }
+          setTimeout(() => {
+            isSyncing.current = false;
+            isResumingFromHidden.current = false;
+          }, 1000);
+        } else {
+          isResumingFromHidden.current = true;
+          if (playerRef.current) {
+            lastKnownTime.current = playerRef.current.getCurrentTime();
+          }
+          lastKnownTimestamp.current = Date.now();
+          setTimeout(() => { isResumingFromHidden.current = false; }, 300);
         }
-        lastKnownTimestamp.current = Date.now();
-        setTimeout(() => { isResumingFromHidden.current = false; }, 300);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
