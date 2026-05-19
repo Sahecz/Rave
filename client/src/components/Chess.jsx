@@ -117,8 +117,11 @@ export default function ChessGame({ white, black, myColor, fen, gameStatus, winn
           {!isOver && myColor && (
             <button className="btn-ghost" onClick={onResign}>Rendirse</button>
           )}
-          {(isOver || !myColor) && (
-            <button onClick={onClose}>{isOver ? 'Cerrar' : 'Salir'}</button>
+          {!isOver && !myColor && (
+            <button onClick={onMinimize}>Minimizar</button>
+          )}
+          {isOver && (
+            <button onClick={onClose}>Cerrar</button>
           )}
         </div>
       </div>

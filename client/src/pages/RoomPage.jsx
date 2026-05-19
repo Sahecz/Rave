@@ -36,7 +36,6 @@ function getUserHue(name) {
 }
 
 export default function RoomPage() {
-  const MAX_CHAT = 25;
   const { roomId } = useParams();
   const navigate = useNavigate();
   const [users, setUsers] = useState([]);
@@ -180,18 +179,18 @@ export default function RoomPage() {
       setPlatform(platform || 'youtube');
       setUsers(users);
       setQueue(queue || []);
-      setMessages((messages || []).slice(-MAX_CHAT));
+      setMessages((messages || []));
       if (videoId) setInitialState({ isPlaying, currentTime });
     });
 
     socket.on('user-joined', ({ name: joined, users }) => {
       setUsers(users);
-      setMessages(prev => [...prev, { type: 'system', message: `${joined} se unió`, timestamp: Date.now() }].slice(-MAX_CHAT));
+      setMessages(prev => [...prev, { type: 'system', message: `${joined} se unió`, timestamp: Date.now() }]);
     });
 
     socket.on('user-left', ({ name: left, users }) => {
       setUsers(users);
-      setMessages(prev => [...prev, { type: 'system', message: `${left} salió`, timestamp: Date.now() }].slice(-MAX_CHAT));
+      setMessages(prev => [...prev, { type: 'system', message: `${left} salió`, timestamp: Date.now() }]);
     });
 
     socket.on('video-change', ({ videoId, platform, title }) => {
@@ -206,12 +205,12 @@ export default function RoomPage() {
           message: label,
           title,
           timestamp: Date.now()
-        }].slice(-MAX_CHAT));
+        }]);
       }
     });
     socket.on('queue-updated', ({ queue }) => setQueue(queue));
     socket.on('chat-message', (msg) => {
-      setMessages(prev => [...prev, msg].slice(-MAX_CHAT));
+      setMessages(prev => [...prev, msg]);
       if (msg.name !== name && (document.hidden || activeTabRef.current !== 'chat')) {
         setUnreadCount(prev => prev + 1);
         if ('Notification' in window && Notification.permission === 'granted') {
@@ -229,10 +228,14 @@ export default function RoomPage() {
       const myColor = name === white ? 'w' : name === black ? 'b' : null;
       chessMyColorRef.current = myColor;
       setChessGame({ white, black, myColor, fen: 'start', gameStatus: 'active', winner: null, endReason: null });
-      setChessMinimized(false);
-      setChessBadge(false);
-      setMessages(prev => prev.map(m => m.type === 'chess-invite' && m.inviteId === inviteId ? { ...m, accepted: true } : m));
-      setTab('chat');
+      if (myColor) {
+        setChessMinimized(false);
+        setChessBadge(false);
+        setTab('chat');
+      } else {
+        setChessMinimized(true);
+      }
+      setMessages(prev => prev.map(m => m.type === 'chess-invite' && m.inviteId === inviteId ? { ...m, accepted: true, blackPlayer: black } : m));
     });
 
     socket.on('chess-move', ({ fen }) => {
@@ -240,12 +243,16 @@ export default function RoomPage() {
       const myColor = chessMyColorRef.current;
       if (myColor && fen.split(' ')[1] === myColor && chessMinimizedRef.current) {
         setChessBadge(true);
-        setMessages(m => [...m, { type: 'system', message: '¡Es tu turno de mover! ♟', timestamp: Date.now() }].slice(-MAX_CHAT));
+        setMessages(m => [...m, { type: 'system', message: '¡Es tu turno de mover! ♟', timestamp: Date.now() }]);
       }
     });
 
     socket.on('chess-declined', ({ inviteId }) => {
       setMessages(prev => prev.map(m => m.type === 'chess-invite' && m.inviteId === inviteId ? { ...m, declined: true } : m));
+    });
+
+    socket.on('chess-cancelled', ({ inviteId }) => {
+      setMessages(prev => prev.map(m => m.type === 'chess-invite' && m.inviteId === inviteId ? { ...m, cancelled: true } : m));
     });
 
     socket.on('chess-end', ({ reason, winner }) => {
@@ -265,6 +272,7 @@ export default function RoomPage() {
       socket.off('chess-start');
       socket.off('chess-move');
       socket.off('chess-declined');
+      socket.off('chess-cancelled');
       socket.off('chess-end');
     };
   }, [name, roomId]);
@@ -499,6 +507,8 @@ export default function RoomPage() {
               onChessInvite={() => socket.emit('chess-invite')}
               onChessAccept={inviteId => socket.emit('chess-accept', { inviteId })}
               onChessDecline={inviteId => socket.emit('chess-decline', { inviteId })}
+              onChessCancel={inviteId => socket.emit('chess-cancel', { inviteId })}
+              onChessSpectate={() => { setChessMinimized(false); setChessBadge(false); }}
             />
           </div>
           {activeTab === 'members' && (

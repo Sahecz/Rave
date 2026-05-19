@@ -479,6 +479,18 @@ io.on('connection', (socket) => {
     io.to(currentRoom).emit('chess-declined', { inviteId });
   }));
 
+  socket.on('chess-cancel', guard(({ inviteId }) => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room || !room.chess) return;
+    if (room.chess.status !== 'pending') return;
+    if (room.chess.inviteId !== inviteId) return;
+    if (room.chess.white !== username) return;
+
+    room.chess = null;
+    io.to(currentRoom).emit('chess-cancelled', { inviteId });
+  }));
+
   socket.on('chess-move', guard(({ fen }) => {
     if (!currentRoom) return;
     if (typeof fen !== 'string' || fen.length > 200) return;

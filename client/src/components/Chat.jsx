@@ -97,7 +97,7 @@ function getUserHue(name) {
 
 const MAX_RECORDING_MS = 60_000;
 
-export default function Chat({ name, messages, chessActive, onChessInvite, onChessAccept, onChessDecline }) {
+export default function Chat({ name, messages, chessActive, onChessInvite, onChessAccept, onChessDecline, onChessCancel, onChessSpectate }) {
   const [input, setInput]             = useState('');
   const [showGiphy, setShowGiphy]     = useState(false);
   const [lightbox, setLightbox]       = useState(null);
@@ -345,7 +345,10 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
             if (item.msg.type === 'chess-invite') {
               const { msg } = item;
               const isInviter = msg.name === name;
-              const canRespond = !isInviter && !chessActive && !msg.declined && !msg.accepted;
+              const isBlack = msg.blackPlayer === name;
+              const isPlayer = isInviter || isBlack;
+              const canRespond = !isPlayer && !chessActive && !msg.declined && !msg.accepted && !msg.cancelled;
+              const canSpectate = msg.accepted && !isPlayer && chessActive;
               return (
                 <div key={i} className="chess-invite-card">
                   <span className="chess-invite-icon">♟</span>
@@ -359,11 +362,20 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
                         <button className="btn-ghost" onClick={() => onChessDecline(msg.inviteId)}>Rechazar</button>
                       </div>
                     )}
-                    {isInviter && !msg.declined && !msg.accepted && (
-                      <span className="chess-invite-status">Esperando respuesta...</span>
+                    {isInviter && !msg.declined && !msg.accepted && !msg.cancelled && (
+                      <div className="chess-invite-actions">
+                        <span className="chess-invite-status">Esperando respuesta...</span>
+                        <button className="btn-ghost" onClick={() => onChessCancel(msg.inviteId)}>Cancelar</button>
+                      </div>
+                    )}
+                    {canSpectate && (
+                      <div className="chess-invite-actions">
+                        <button onClick={onChessSpectate}>Mirar ♟</button>
+                      </div>
                     )}
                     {msg.accepted && <span className="chess-invite-status">¡En juego!</span>}
                     {msg.declined && <span className="chess-invite-status">Rechazado</span>}
+                    {msg.cancelled && <span className="chess-invite-status">Cancelada</span>}
                   </div>
                 </div>
               );
