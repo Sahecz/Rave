@@ -326,6 +326,57 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
 }
 
 /* ─────────────────────────────────────────
+   BROWSER MODE
+───────────────────────────────────────── */
+.browse-btn {
+  font-size: 0.78rem;
+  padding: 0.35rem 0.7rem;
+  flex-shrink: 0;
+}
+.browse-btn-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.75rem;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.browser-nav-btn {
+  flex-shrink: 0;
+  padding: 0.3rem 0.6rem;
+  font-size: 1rem;
+  line-height: 1;
+  min-width: 32px;
+}
+.browser-url-input {
+  flex: 1;
+  font-size: 0.82rem;
+  padding: 0.35rem 0.7rem;
+}
+.browser-bar button:last-child {
+  flex-shrink: 0;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.82rem;
+}
+
+.browser-overlay-placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  font-size: 0.85rem;
+  letter-spacing: 0.5px;
+  background: var(--bg);
+}
+
+/* ─────────────────────────────────────────
    PLAYER
 ───────────────────────────────────────── */
 .player-wrapper {

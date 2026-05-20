@@ -35,6 +35,8 @@ function getUserHue(name) {
   return (hash * 137) % 360;
 }
 
+const isElectron = () => typeof window !== 'undefined' && !!window.electronAPI?.isElectron;
+
 export default function RoomPage() {
   const MAX_CHAT = 25;
   const { roomId } = useParams();
@@ -55,6 +57,13 @@ export default function RoomPage() {
   const activeTabRef  = useRef('queue');
   const faviconLinkRef = useRef(null);
   const origFaviconRef = useRef(null);
+
+  // ── Browser mode (Electron only) ─────────────────────────────────────────
+  const [browserMode, setBrowserMode] = useState(false);
+  const [browserUrlInput, setBrowserUrlInput] = useState('');
+  const [browserCurrentUrl, setBrowserCurrentUrl] = useState('');
+  const [browserNavState, setBrowserNavState] = useState({ canGoBack: false, canGoForward: false });
+  const playerAreaRef = useRef(null);
 
   const setTab = (tab) => {
     activeTabRef.current = tab;
@@ -269,6 +278,58 @@ export default function RoomPage() {
     };
   }, [name, roomId]);
 
+  // ── Browser mode effects ─────────────────────────────────────────────────
+  useEffect(() => {
+    if (!isElectron()) return;
+    const api = window.electronAPI.browser;
+    const offUrl   = api.onUrlChanged(url => { setBrowserCurrentUrl(url); setBrowserUrlInput(url); });
+    const offNav   = api.onNavState(state => setBrowserNavState(state));
+    return () => { offUrl(); offNav(); };
+  }, []);
+
+  // Keep BrowserView bounds in sync with the player area element
+  useEffect(() => {
+    if (!browserMode || !isElectron()) return;
+    const api = window.electronAPI.browser;
+
+    const sync = () => {
+      if (!playerAreaRef.current) return;
+      const r = playerAreaRef.current.getBoundingClientRect();
+      api.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) });
+    };
+
+    const ro = new ResizeObserver(sync);
+    if (playerAreaRef.current) ro.observe(playerAreaRef.current);
+    window.addEventListener('resize', sync);
+    sync();
+    return () => { ro.disconnect(); window.removeEventListener('resize', sync); };
+  }, [browserMode, panelWidth]);
+
+  const openBrowserMode = () => {
+    if (!isElectron()) return;
+    setBrowserMode(true);
+    // Wait one frame for layout to settle before reading bounds
+    requestAnimationFrame(() => {
+      if (!playerAreaRef.current) return;
+      const r = playerAreaRef.current.getBoundingClientRect();
+      window.electronAPI.browser.show({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) });
+    });
+  };
+
+  const closeBrowserMode = () => {
+    setBrowserMode(false);
+    if (isElectron()) window.electronAPI.browser.hide();
+  };
+
+  const browserNavigate = (url) => {
+    if (!url.trim()) return;
+    window.electronAPI.browser.navigate(url.trim());
+  };
+
+  const handleBrowserBarKey = (e) => {
+    if (e.key === 'Enter') browserNavigate(browserUrlInput);
+  };
+
   const extractVideoId = (url) => {
     const match = url.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
     return match ? match[1] : null;
@@ -439,7 +500,48 @@ export default function RoomPage() {
           <span className="pill-knob" />
           <span className="pill-icon pill-sun">☀️</span>
         </div>
+        {isElectron() && (
+          <button
+            className={`btn-ghost browse-btn${browserMode ? ' browse-btn-active' : ''}`}
+            onClick={browserMode ? closeBrowserMode : openBrowserMode}
+            title={browserMode ? 'Cerrar navegador' : 'Navegar en la web'}
+          >
+            {browserMode ? '✕ Web' : '⊕ Web'}
+          </button>
+        )}
       </div>
+
+      {browserMode && (
+        <div className="browser-bar">
+          <button
+            className="btn-ghost browser-nav-btn"
+            onClick={() => window.electronAPI.browser.back()}
+            disabled={!browserNavState.canGoBack}
+            title="Atrás"
+          >←</button>
+          <button
+            className="btn-ghost browser-nav-btn"
+            onClick={() => window.electronAPI.browser.forward()}
+            disabled={!browserNavState.canGoForward}
+            title="Adelante"
+          >→</button>
+          <button
+            className="btn-ghost browser-nav-btn"
+            onClick={() => window.electronAPI.browser.reload()}
+            title="Recargar"
+          >↺</button>
+          <input
+            className="browser-url-input"
+            value={browserUrlInput}
+            onChange={e => setBrowserUrlInput(e.target.value)}
+            onKeyDown={handleBrowserBarKey}
+            onFocus={e => e.target.select()}
+            placeholder="Busca o escribe una URL..."
+            spellCheck={false}
+          />
+          <button onClick={() => browserNavigate(browserUrlInput)} title="Ir">Ir</button>
+        </div>
+      )}
 
       <div className="mobile-url-bar">
         <input
@@ -453,7 +555,14 @@ export default function RoomPage() {
       </div>
 
       <div className="room-body">
-        <Player videoId={videoId} platform={platform} initialState={initialState} />
+        <div ref={playerAreaRef} style={{ flex: 1, overflow: 'hidden', display: 'flex' }}>
+          {browserMode && (
+            <div className="browser-overlay-placeholder">
+              <span>Navegador activo</span>
+            </div>
+          )}
+          {!browserMode && <Player videoId={videoId} platform={platform} initialState={initialState} />}
+        </div>
 
         <div
           className="panel-resize-handle"

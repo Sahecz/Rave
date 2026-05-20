@@ -5,9 +5,17 @@ import cors from 'cors';
 
 const app = express();
 const httpServer = createServer(app);
-const clientUrl = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
+const allowedOrigins = new Set(
+  (process.env.CLIENT_URL || 'http://localhost:5173')
+    .split(',').map(u => u.trim().replace(/\/$/, ''))
+);
+
 const io = new Server(httpServer, {
-  cors: { origin: clientUrl, methods: ['GET', 'POST'] },
+  cors: {
+    // null origin = Electron app empaquetada (file://), siempre permitida
+    origin: (origin, cb) => cb(null, !origin || allowedOrigins.has(origin)),
+    methods: ['GET', 'POST'],
+  },
   pingTimeout: 60000,
   pingInterval: 25000,
   maxHttpBufferSize: 6 * 1024 * 1024, // 6MB — cubre imágenes (2MB → ~2.7MB base64) y voz (hasta 5MB)
