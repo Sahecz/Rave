@@ -5,10 +5,11 @@ import cors from 'cors';
 
 const app = express();
 const httpServer = createServer(app);
-const allowedOrigins = new Set(
-  (process.env.CLIENT_URL || 'http://localhost:5173')
-    .split(',').map(u => u.trim().replace(/\/$/, ''))
-);
+const allowedOrigins = new Set([
+  'http://localhost:5173',
+  'http://localhost:5174',
+  ...(process.env.CLIENT_URL || '').split(',').map(u => u.trim().replace(/\/$/, '')).filter(Boolean),
+]);
 
 const io = new Server(httpServer, {
   cors: {
