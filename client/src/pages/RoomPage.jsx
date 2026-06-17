@@ -37,6 +37,10 @@ function getUserHue(name) {
 
 const isElectron = () => typeof window !== 'undefined' && !!window.electronAPI?.isElectron;
 
+const SPECIAL_AVATARS = {
+  Chiquibai: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR3q-I1TpDrJaMFt6bWs0ZmKkbobks1nkDSfw&s',
+};
+
 export default function RoomPage() {
   const MAX_CHAT = 25;
   const { roomId } = useParams();
@@ -464,7 +468,9 @@ export default function RoomPage() {
               title={u}
               style={{ '--bubble-hue': getUserHue(u) }}
             >
-              {u[0]?.toUpperCase()}
+              {SPECIAL_AVATARS[u]
+                ? <img src={SPECIAL_AVATARS[u]} alt={u} className="avatar-img" />
+                : u[0]?.toUpperCase()}
             </span>
           ))}
         </div>
@@ -636,7 +642,9 @@ export default function RoomPage() {
                           className={`member-avatar${inVoice ? ' in-voice' : ''}${isSpeaking ? ' speaking' : ''}`}
                           style={{ '--bubble-hue': getUserHue(u) }}
                         >
-                          {u[0]?.toUpperCase()}
+                          {SPECIAL_AVATARS[u]
+                            ? <img src={SPECIAL_AVATARS[u]} alt={u} className="avatar-img" />
+                            : u[0]?.toUpperCase()}
                         </span>
                         <span className="member-status-dot" />
                       </div>

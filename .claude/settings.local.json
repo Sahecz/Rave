@@ -24,7 +24,18 @@
       "Bash(Measure-Object -Line)",
       "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\USER\\\\Desktop\\\\Rave\" -Recurse -Directory | Select-Object -First 20 | ForEach-Object { $_.FullName })",
       "Bash(Get-ChildItem C:\\\\Users\\\\USER\\\\Desktop\\\\rave\\\\server -Exclude node_modules)",
-      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\USER\\\\Desktop\\\\rave\\\\server\" | Where-Object { $_.Name -ne 'node_modules' } | Select-Object Name, Extension)"
+      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\USER\\\\Desktop\\\\rave\\\\server\" | Where-Object { $_.Name -ne 'node_modules' } | Select-Object Name, Extension)",
+      "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\USER\\\\Desktop\\\\Rave\" -Directory)",
+      "Bash(git commit *)",
+      "Bash(git revert *)",
+      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\USER\\\\Desktop\\\\Rave\" -Force | Select-Object Name, @{N='Type'; E={if\\($_.PSIsContainer\\){'Folder'}else{'File'}}} | Format-Table -AutoSize)",
+      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\USER\\\\Desktop\\\\Rave\\\\client\\\\src\" -Recurse -Force | Select-Object FullName | ForEach-Object {$_.FullName.Replace\\('C:\\\\Users\\\\USER\\\\Desktop\\\\Rave\\\\client\\\\src\\\\', ''\\)} | Sort-Object)",
+      "Bash(npm run *)",
+      "Bash(npx concurrently *)",
+      "PowerShell(Get-Process *)",
+      "PowerShell(cd \"C:\\\\Users\\\\USER\\\\Desktop\\\\Rave\\\\client\"; $env:CSC_IDENTITY_AUTO_DISCOVERY=\"false\"; npx electron-builder --win --dir 2>&1 | Select-Object -Last 15)",
+      "PowerShell(npm run *)",
+      "Bash(grep -E '\\\\.\\(js|json\\)$')"
     ]
   }
 }

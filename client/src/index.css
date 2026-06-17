@@ -277,9 +277,18 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
   flex-shrink: 0;
   margin-left: -6px;
   position: relative;
+  overflow: hidden;
 }
 
 .avatar:first-child { margin-left: 0; }
+
+.avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
 
 /* Voice states on avatars */
 @keyframes pulse-speak {
@@ -1205,6 +1214,7 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
   color: #fff;
   border: 2px solid transparent;
   transition: border-color 0.2s, box-shadow 0.2s;
+  overflow: hidden;
 }
 .member-avatar.in-voice {
   border-color: rgba(76,175,80,0.6);
