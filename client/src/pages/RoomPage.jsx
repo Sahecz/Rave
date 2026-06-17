@@ -14,12 +14,12 @@ async function fetchPlaylistItems(playlistId) {
   let pageToken = '';
   do {
     const url = `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${encodeURIComponent(playlistId)}&key=${YT_KEY}${pageToken ? `&pageToken=${pageToken}` : ''}`;
-    const res  = await fetch(url);
+    const res = await fetch(url);
     const data = await res.json();
     if (data.error) throw new Error(data.error.message);
     for (const item of data.items) {
       const videoId = item.snippet?.resourceId?.videoId;
-      const title   = item.snippet?.title;
+      const title = item.snippet?.title;
       if (videoId && title !== 'Private video' && title !== 'Deleted video') {
         items.push({ videoId, title });
       }
@@ -39,6 +39,7 @@ const isElectron = () => typeof window !== 'undefined' && !!window.electronAPI?.
 
 const SPECIAL_AVATARS = {
   Chiquibai: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR3q-I1TpDrJaMFt6bWs0ZmKkbobks1nkDSfw&s',
+  Kataiki: 'https://preview.redd.it/new-katarina-icon-on-pbe-v0-mxzes0dktbib1.jpg?width=640&crop=smart&auto=webp&s=bc627a797e0cef915b2723ad7361bff1de7358cc',
 };
 
 export default function RoomPage() {
@@ -46,7 +47,7 @@ export default function RoomPage() {
   const { roomId } = useParams();
   const navigate = useNavigate();
   const [users, setUsers] = useState([]);
-  const [videoId, setVideoId]   = useState(null);
+  const [videoId, setVideoId] = useState(null);
   const [platform, setPlatform] = useState('youtube');
   const [initialState, setInitialState] = useState(null);
   const [queue, setQueue] = useState([]);
@@ -54,11 +55,11 @@ export default function RoomPage() {
   const [urlInput, setUrlInput] = useState('');
   const [name, setName] = useState('');
   const [nameInput, setNameInput] = useState('');
-  const [theme, setTheme]   = useState(() => localStorage.getItem('syncro-theme') || 'dark');
+  const [theme, setTheme] = useState(() => localStorage.getItem('syncro-theme') || 'dark');
   const [copied, setCopied] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [activeTab, setActiveTab] = useState('queue');
-  const activeTabRef  = useRef('queue');
+  const activeTabRef = useRef('queue');
   const faviconLinkRef = useRef(null);
   const origFaviconRef = useRef(null);
 
@@ -81,10 +82,10 @@ export default function RoomPage() {
   const [panelWidth, setPanelWidth] = useState(() => parseInt(localStorage.getItem('syncro-panel-width') || '300', 10));
   const [isDraggingPanel, setIsDraggingPanel] = useState(false);
   const chessMinimizedRef = useRef(false);
-  const chessMyColorRef   = useRef(null);
-  const panelResizingRef  = useRef(false);
-  const panelStartXRef    = useRef(0);
-  const panelStartWRef    = useRef(0);
+  const chessMyColorRef = useRef(null);
+  const panelResizingRef = useRef(false);
+  const panelStartXRef = useRef(0);
+  const panelStartWRef = useRef(0);
 
   const setChessMinimized = (val) => { chessMinimizedRef.current = val; setChessMinimizedState(val); };
 
@@ -109,7 +110,7 @@ export default function RoomPage() {
     if (link) { faviconLinkRef.current = link; origFaviconRef.current = link.href; }
     return () => {
       document.title = 'Syncro';
-      if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => {});
+      if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => { });
     };
   }, []);
 
@@ -120,12 +121,12 @@ export default function RoomPage() {
       if (faviconLinkRef.current && origFaviconRef.current) {
         faviconLinkRef.current.href = origFaviconRef.current;
       }
-      if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => {});
+      if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => { });
       return;
     }
 
     document.title = `(${unreadCount}) Syncro`;
-    if ('setAppBadge' in navigator) navigator.setAppBadge(unreadCount).catch(() => {});
+    if ('setAppBadge' in navigator) navigator.setAppBadge(unreadCount).catch(() => { });
 
     const canvas = document.createElement('canvas');
     canvas.width = 32; canvas.height = 32;
@@ -286,8 +287,8 @@ export default function RoomPage() {
   useEffect(() => {
     if (!isElectron()) return;
     const api = window.electronAPI.browser;
-    const offUrl   = api.onUrlChanged(url => { setBrowserCurrentUrl(url); setBrowserUrlInput(url); });
-    const offNav   = api.onNavState(state => setBrowserNavState(state));
+    const offUrl = api.onUrlChanged(url => { setBrowserCurrentUrl(url); setBrowserUrlInput(url); });
+    const offNav = api.onNavState(state => setBrowserNavState(state));
     return () => { offUrl(); offNav(); };
   }, []);
 
@@ -632,9 +633,9 @@ export default function RoomPage() {
               </div>
               <div className="members-scroll">
                 {users.map((u, i) => {
-                  const inVoice   = voiceUsers.includes(u);
+                  const inVoice = voiceUsers.includes(u);
                   const isSpeaking = !!speaking[u];
-                  const isMe       = u === name;
+                  const isMe = u === name;
                   return (
                     <div key={i} className="member-item">
                       <div className="member-avatar-wrap">
