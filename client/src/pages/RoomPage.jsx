@@ -40,6 +40,7 @@ const isElectron = () => typeof window !== 'undefined' && !!window.electronAPI?.
 const SPECIAL_AVATARS = {
   Chiquibai: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR3q-I1TpDrJaMFt6bWs0ZmKkbobks1nkDSfw&s',
   Kataiki: 'https://preview.redd.it/new-katarina-icon-on-pbe-v0-mxzes0dktbib1.jpg?width=640&crop=smart&auto=webp&s=bc627a797e0cef915b2723ad7361bff1de7358cc',
+  'Sam pitudo': 'https://m.media-amazon.com/images/I/51p4o3hNF0L._AC_UF894,1000_QL80_.jpg',
 };
 
 export default function RoomPage() {
