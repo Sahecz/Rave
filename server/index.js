@@ -29,9 +29,17 @@ const rooms = new Map();
 const MAX_QUEUE   = 50;
 const MAX_MSG_LEN = 500;
 const MAX_MEDIA_SIZE = 5_000_000;
+const MAX_AVATAR_LEN = 250_000; // el cliente redimensiona/comprime antes de subir
 const SYNC_COOLDOWN = 100; // ms entre eventos play/pause/seek por socket
 const ALLOWED_REACTIONS = new Set(['👍','❤️','😂','😮','😢','🔥','👏','🎵']);
 const ALLOWED_MSG_TYPES = new Set(['text', 'gif', 'image', 'voice']);
+
+function sanitizeAvatar(avatar) {
+  if (typeof avatar !== 'string') return null;
+  if (!avatar.startsWith('data:image/')) return null;
+  if (avatar.length > MAX_AVATAR_LEN) return null;
+  return avatar;
+}
 
 // Solo devuelve — nunca crea. La creación ocurre únicamente en join-room.
 function getRoom(roomId) {
@@ -123,7 +131,7 @@ io.on('connection', (socket) => {
     }
   };
 
-  socket.on('join-room', guard(({ roomId, name }) => {
+  socket.on('join-room', guard(({ roomId, name, avatar }) => {
     if (typeof roomId !== 'string' || typeof name !== 'string') return;
     currentRoom = roomId;
     username    = name.slice(0, 30);
@@ -142,11 +150,16 @@ io.on('connection', (socket) => {
         messages: [],
         nextMsgId: 0,
         chess: null,
-        voice: new Set()
+        voice: new Set(),
+        avatars: new Map()
       });
     }
     const room = rooms.get(roomId);
     room.users.set(socket.id, username);
+
+    const cleanAvatar = sanitizeAvatar(avatar);
+    if (cleanAvatar) room.avatars.set(username, cleanAvatar);
+    else room.avatars.delete(username);
 
     socket.emit('room-state', {
       videoId:     room.videoId,
@@ -155,13 +168,25 @@ io.on('connection', (socket) => {
       currentTime: getRoomCurrentTime(room),
       users:       Array.from(room.users.values()),
       queue:       room.queue,
-      messages:    room.messages
+      messages:    room.messages,
+      avatars:     Object.fromEntries(room.avatars)
     });
 
     socket.to(roomId).emit('user-joined', {
       name: username,
+      avatar: room.avatars.get(username) || null,
       users: Array.from(room.users.values())
     });
+  }));
+
+  socket.on('update-avatar', guard(({ avatar }) => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room) return;
+    const cleanAvatar = sanitizeAvatar(avatar);
+    if (cleanAvatar) room.avatars.set(username, cleanAvatar);
+    else room.avatars.delete(username);
+    io.to(currentRoom).emit('avatar-updated', { name: username, avatar: cleanAvatar });
   }));
 
   socket.on('video-change', guard(async ({ videoId, platform = 'youtube' }) => {
@@ -529,6 +554,7 @@ io.on('connection', (socket) => {
         socket.to(roomId).emit('voice-left', { name: username });
       }
       room.users.delete(socket.id);
+      if (!Array.from(room.users.values()).includes(username)) room.avatars.delete(username);
       const users = Array.from(room.users.values());
       socket.to(roomId).emit('user-left', { name: username, users });
       if (room.users.size === 0) rooms.delete(roomId);
@@ -548,6 +574,7 @@ io.on('connection', (socket) => {
         io.to(roomId).emit('voice-left', { name: username });
       }
       room.users.delete(socket.id);
+      if (!Array.from(room.users.values()).includes(username)) room.avatars.delete(username);
       const users = Array.from(room.users.values());
       io.to(roomId).emit('user-left', { name: username, users });
       if (room.users.size === 0) rooms.delete(roomId);

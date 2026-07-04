@@ -37,11 +37,30 @@ function getUserHue(name) {
 
 const isElectron = () => typeof window !== 'undefined' && !!window.electronAPI?.isElectron;
 
-const SPECIAL_AVATARS = {
-  Chiquibai: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR3q-I1TpDrJaMFt6bWs0ZmKkbobks1nkDSfw&s',
-  Kataiki: 'https://preview.redd.it/new-katarina-icon-on-pbe-v0-mxzes0dktbib1.jpg?width=640&crop=smart&auto=webp&s=bc627a797e0cef915b2723ad7361bff1de7358cc',
-  'Sam pitudo': 'https://m.media-amazon.com/images/I/51p4o3hNF0L._AC_UF894,1000_QL80_.jpg',
-};
+const MAX_AVATAR_SOURCE_SIZE = 8 * 1024 * 1024; // límite del archivo elegido, antes de comprimir
+
+function resizeImageToDataUrl(file, size = 160, quality = 0.85) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('read failed'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('decode failed'));
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const scale = Math.max(size / img.width, size / img.height);
+        const w = img.width * scale, h = img.height * scale;
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function RoomPage() {
   const MAX_CHAT = 25;
@@ -56,6 +75,10 @@ export default function RoomPage() {
   const [urlInput, setUrlInput] = useState('');
   const [name, setName] = useState('');
   const [nameInput, setNameInput] = useState('');
+  const [avatar, setAvatar] = useState(() => sessionStorage.getItem('syncro-avatar') || null);
+  const [avatars, setAvatars] = useState({});
+  const avatarRef = useRef(null);
+  const avatarInputRef = useRef(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('syncro-theme') || 'dark');
   const [copied, setCopied] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -99,6 +122,27 @@ export default function RoomPage() {
       Notification.requestPermission();
     }
   }, []);
+
+  useEffect(() => { avatarRef.current = avatar; }, [avatar]);
+
+  const applyAvatar = async (file) => {
+    if (!file) return;
+    if (file.size > MAX_AVATAR_SOURCE_SIZE) return alert('La imagen es demasiado grande (máx 8MB)');
+    try {
+      const dataUrl = await resizeImageToDataUrl(file);
+      sessionStorage.setItem('syncro-avatar', dataUrl);
+      setAvatar(dataUrl);
+      if (name) socket.emit('update-avatar', { avatar: dataUrl });
+    } catch {
+      alert('No se pudo cargar la imagen');
+    }
+  };
+
+  const removeAvatar = () => {
+    sessionStorage.removeItem('syncro-avatar');
+    setAvatar(null);
+    if (name) socket.emit('update-avatar', { avatar: null });
+  };
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -186,27 +230,43 @@ export default function RoomPage() {
   useEffect(() => {
     if (!name) return;
 
-    const joinRoom = () => socket.emit('join-room', { roomId, name });
+    const joinRoom = () => socket.emit('join-room', { roomId, name, avatar: avatarRef.current });
     joinRoom();
     socket.on('connect', joinRoom); // re-unirse si el socket reconecta
 
-    socket.on('room-state', ({ videoId, platform, isPlaying, currentTime, users, queue, messages }) => {
+    socket.on('room-state', ({ videoId, platform, isPlaying, currentTime, users, queue, messages, avatars }) => {
       setVideoId(videoId);
       setPlatform(platform || 'youtube');
       setUsers(users);
       setQueue(queue || []);
       setMessages((messages || []).slice(-MAX_CHAT));
+      setAvatars(avatars || {});
       if (videoId) setInitialState({ isPlaying, currentTime });
     });
 
-    socket.on('user-joined', ({ name: joined, users }) => {
+    socket.on('user-joined', ({ name: joined, avatar: joinedAvatar, users }) => {
       setUsers(users);
+      setAvatars(prev => {
+        const next = { ...prev };
+        if (joinedAvatar) next[joined] = joinedAvatar;
+        else delete next[joined];
+        return next;
+      });
       setMessages(prev => [...prev, { type: 'system', message: `${joined} se unió`, timestamp: Date.now() }].slice(-MAX_CHAT));
     });
 
     socket.on('user-left', ({ name: left, users }) => {
       setUsers(users);
       setMessages(prev => [...prev, { type: 'system', message: `${left} salió`, timestamp: Date.now() }].slice(-MAX_CHAT));
+    });
+
+    socket.on('avatar-updated', ({ name: who, avatar: newAvatar }) => {
+      setAvatars(prev => {
+        const next = { ...prev };
+        if (newAvatar) next[who] = newAvatar;
+        else delete next[who];
+        return next;
+      });
     });
 
     socket.on('video-change', ({ videoId, platform, title }) => {
@@ -273,6 +333,7 @@ export default function RoomPage() {
       socket.off('room-state');
       socket.off('user-joined');
       socket.off('user-left');
+      socket.off('avatar-updated');
       socket.off('video-change');
       socket.off('queue-updated');
       socket.off('chat-message');
@@ -418,6 +479,27 @@ export default function RoomPage() {
             autoFocus
           />
         </div>
+        <div className="home-avatar-picker">
+          <div
+            className="avatar-picker-circle"
+            style={{ '--bubble-hue': getUserHue(nameInput || '?') }}
+            onClick={() => avatarInputRef.current?.click()}
+            title="Elegir foto de perfil"
+          >
+            {avatar ? <img src={avatar} alt="preview" className="avatar-img" /> : <span className="avatar-picker-plus">+</span>}
+          </div>
+          <div className="home-avatar-actions">
+            <span className="avatar-picker-label">Foto de perfil (opcional)</span>
+            {avatar && <button type="button" className="btn-ghost avatar-remove-btn" onClick={removeAvatar}>Quitar</button>}
+          </div>
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={e => { applyAvatar(e.target.files?.[0]); e.target.value = ''; }}
+          />
+        </div>
         <div className="home-actions" style={{ maxWidth: 340 }}>
           <div className="home-card">
             <button
@@ -463,18 +545,29 @@ export default function RoomPage() {
           <button onClick={addToQueue} className="btn-ghost">+ Cola</button>
         </div>
         <div className="users">
-          {users.map((u, i) => (
-            <span
-              key={i}
-              className={`avatar${voiceUsers.includes(u) ? ' in-voice' : ''}${speaking[u] ? ' speaking' : ''}`}
-              title={u}
-              style={{ '--bubble-hue': getUserHue(u) }}
-            >
-              {SPECIAL_AVATARS[u]
-                ? <img src={SPECIAL_AVATARS[u]} alt={u} className="avatar-img" />
-                : u[0]?.toUpperCase()}
-            </span>
-          ))}
+          {users.map((u, i) => {
+            const isMe = u === name;
+            return (
+              <span
+                key={i}
+                className={`avatar${voiceUsers.includes(u) ? ' in-voice' : ''}${speaking[u] ? ' speaking' : ''}${isMe ? ' avatar-self' : ''}`}
+                title={isMe ? 'Cambiar tu foto' : u}
+                style={{ '--bubble-hue': getUserHue(u) }}
+                onClick={isMe ? () => avatarInputRef.current?.click() : undefined}
+              >
+                {avatars[u]
+                  ? <img src={avatars[u]} alt={u} className="avatar-img" />
+                  : u[0]?.toUpperCase()}
+              </span>
+            );
+          })}
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={e => { applyAvatar(e.target.files?.[0]); e.target.value = ''; }}
+          />
         </div>
         <div className="voice-controls">
           {!inVoice ? (
@@ -641,11 +734,13 @@ export default function RoomPage() {
                     <div key={i} className="member-item">
                       <div className="member-avatar-wrap">
                         <span
-                          className={`member-avatar${inVoice ? ' in-voice' : ''}${isSpeaking ? ' speaking' : ''}`}
+                          className={`member-avatar${inVoice ? ' in-voice' : ''}${isSpeaking ? ' speaking' : ''}${isMe ? ' avatar-self' : ''}`}
                           style={{ '--bubble-hue': getUserHue(u) }}
+                          title={isMe ? 'Cambiar tu foto' : undefined}
+                          onClick={isMe ? () => avatarInputRef.current?.click() : undefined}
                         >
-                          {SPECIAL_AVATARS[u]
-                            ? <img src={SPECIAL_AVATARS[u]} alt={u} className="avatar-img" />
+                          {avatars[u]
+                            ? <img src={avatars[u]} alt={u} className="avatar-img" />
                             : u[0]?.toUpperCase()}
                         </span>
                         <span className="member-status-dot" />
