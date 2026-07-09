@@ -97,6 +97,8 @@ function getUserHue(name) {
 
 const MAX_RECORDING_MS = 60_000;
 
+const CHAT_COMMANDS = { '/semen': 'semen' };
+
 export default function Chat({ name, messages, chessActive, onChessInvite, onChessAccept, onChessDecline }) {
   const [input, setInput]             = useState('');
   const [showGiphy, setShowGiphy]     = useState(false);
@@ -213,8 +215,19 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
   };
 
   const sendText = () => {
-    if (!input.trim()) return;
-    socket.emit('chat-message', { type: 'text', message: input.trim(), replyTo: replyTo || undefined });
+    const trimmed = input.trim();
+    if (!trimmed) return;
+
+    const effect = CHAT_COMMANDS[trimmed.toLowerCase()];
+    if (effect) {
+      socket.emit('trigger-effect', { effect });
+      stopTyping();
+      setInput('');
+      if (inputRef.current) inputRef.current.style.height = 'auto';
+      return;
+    }
+
+    socket.emit('chat-message', { type: 'text', message: trimmed, replyTo: replyTo || undefined });
     stopTyping();
     setInput('');
     setReplyTo(null);

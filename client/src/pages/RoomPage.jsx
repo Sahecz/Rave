@@ -5,6 +5,7 @@ import Player from '../components/Player';
 import Chat from '../components/Chat';
 import Queue from '../components/Queue';
 import ChessGame from '../components/Chess';
+import EffectOverlay, { EFFECT_DURATION_MS } from '../components/EffectOverlay';
 import { useVoiceChat } from '../hooks/useVoiceChat';
 
 const YT_KEY = import.meta.env.VITE_YOUTUBE_API_KEY;
@@ -99,6 +100,8 @@ export default function RoomPage() {
     setActiveTab(tab);
     if (tab === 'chat') setUnreadCount(0);
   };
+  const [activeEffect, setActiveEffect] = useState(null); // { effect, name }
+  const effectTimeoutRef = useRef(null);
   const [chessGame, setChessGame] = useState(null);
   // { white, black, myColor: 'w'|'b'|null, fen, gameStatus: 'active'|'ended', winner, endReason }
   const [chessMinimized, setChessMinimizedState] = useState(false);
@@ -327,6 +330,12 @@ export default function RoomPage() {
       setChessGame(prev => prev ? { ...prev, gameStatus: 'ended', winner, endReason: reason } : null);
     });
 
+    socket.on('play-effect', ({ effect, name: from }) => {
+      clearTimeout(effectTimeoutRef.current);
+      setActiveEffect({ effect, name: from });
+      effectTimeoutRef.current = setTimeout(() => setActiveEffect(null), EFFECT_DURATION_MS);
+    });
+
     return () => {
       socket.off('connect', joinRoom);
       socket.emit('leave-room');
@@ -342,6 +351,8 @@ export default function RoomPage() {
       socket.off('chess-move');
       socket.off('chess-declined');
       socket.off('chess-end');
+      socket.off('play-effect');
+      clearTimeout(effectTimeoutRef.current);
     };
   }, [name, roomId]);
 
@@ -797,6 +808,7 @@ export default function RoomPage() {
           {chessBadge && <span className="chess-fab-badge">!</span>}
         </div>
       )}
+      {activeEffect && <EffectOverlay effect={activeEffect.effect} name={activeEffect.name} />}
     </div>
   );
 }

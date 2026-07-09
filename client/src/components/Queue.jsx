@@ -60,9 +60,10 @@ export default function Queue({ queue, hasVideo }) {
     setInput('');
   };
 
-  const skip       = () => socket.emit('skip-video');
-  const clearQueue = () => socket.emit('clear-queue');
-  const remove     = (index) => socket.emit('remove-from-queue', { index });
+  const skip        = () => socket.emit('skip-video');
+  const clearQueue  = () => socket.emit('clear-queue');
+  const shuffleQueue = () => socket.emit('shuffle-queue');
+  const remove      = (index) => socket.emit('remove-from-queue', { index });
 
   // Drag & drop handlers
   const onDragStart = (e, i) => {
@@ -107,6 +108,14 @@ export default function Queue({ queue, hasVideo }) {
                 <button className="queue-action-btn" onClick={skip} title="Saltar video">
                   <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
                     <path d="M12.5 4a.5.5 0 0 0-1 0v3.248L5.233 3.612C4.197 3.013 3 3.749 3 4.985v6.03c0 1.236 1.197 1.972 2.233 1.373L11.5 8.752V12a.5.5 0 0 0 1 0V4z"/>
+                  </svg>
+                </button>
+              )}
+              {queue.length > 1 && (
+                <button className="queue-action-btn" onClick={shuffleQueue} title="Mezclar cola">
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M0 3.5A.5.5 0 0 1 .5 3H1c2.202 0 3.827 1.24 4.874 2.418.49.552.865 1.102 1.126 1.532.26-.43.636-.98 1.126-1.532C9.173 4.24 10.798 3 13 3v1c-1.798 0-3.173 1.01-4.126 2.082A9.624 9.624 0 0 0 7.556 8a9.624 9.624 0 0 0 1.318 1.918C9.828 10.99 11.204 12 13 12v1c-2.202 0-3.827-1.24-4.874-2.418A10.595 10.595 0 0 1 7 9.05a10.595 10.595 0 0 1-1.126 1.532C4.827 11.76 3.202 13 1 13H.5a.5.5 0 0 1 0-1H1c1.798 0 3.173-1.01 4.126-2.082A9.624 9.624 0 0 0 6.444 8a9.624 9.624 0 0 0-1.318-1.918C4.173 5.01 2.798 4 1 4H.5a.5.5 0 0 1-.5-.5z"/>
+                    <path d="M13 5.466V1.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384l-2.36 1.966a.25.25 0 0 1-.41-.192zm0 9v-3.932a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384l-2.36 1.966a.25.25 0 0 1-.41-.192z"/>
                   </svg>
                 </button>
               )}

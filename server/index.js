@@ -33,6 +33,8 @@ const MAX_AVATAR_LEN = 250_000; // el cliente redimensiona/comprime antes de sub
 const SYNC_COOLDOWN = 100; // ms entre eventos play/pause/seek por socket
 const ALLOWED_REACTIONS = new Set(['👍','❤️','😂','😮','😢','🔥','👏','🎵']);
 const ALLOWED_MSG_TYPES = new Set(['text', 'gif', 'image', 'voice']);
+const ALLOWED_EFFECTS = new Set(['semen']);
+const EFFECT_COOLDOWN = 3000; // ms entre efectos por sala, para no saturar a todos
 
 function sanitizeAvatar(avatar) {
   if (typeof avatar !== 'string') return null;
@@ -357,6 +359,17 @@ io.on('connection', (socket) => {
     io.to(currentRoom).emit('queue-updated', { queue: room.queue });
   }));
 
+  socket.on('shuffle-queue', guard(() => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room) return;
+    for (let i = room.queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [room.queue[i], room.queue[j]] = [room.queue[j], room.queue[i]];
+    }
+    io.to(currentRoom).emit('queue-updated', { queue: room.queue });
+  }));
+
   socket.on('chat-message', guard(({ message, type, url, replyTo }) => {
     if (!currentRoom) return;
     if (typeof type !== 'string' || !ALLOWED_MSG_TYPES.has(type)) return;
@@ -391,6 +404,17 @@ io.on('connection', (socket) => {
     room.messages.push(msg);
     if (room.messages.length > 100) room.messages.shift();
     io.to(currentRoom).emit('chat-message', msg);
+  }));
+
+  socket.on('trigger-effect', guard(({ effect }) => {
+    if (!currentRoom) return;
+    if (typeof effect !== 'string' || !ALLOWED_EFFECTS.has(effect)) return;
+    const room = getRoom(currentRoom);
+    if (!room) return;
+    const now = Date.now();
+    if (room.lastEffect && now - room.lastEffect < EFFECT_COOLDOWN) return;
+    room.lastEffect = now;
+    io.to(currentRoom).emit('play-effect', { effect, name: username });
   }));
 
   socket.on('react-message', guard(({ msgId, emoji }) => {
