@@ -277,7 +277,7 @@ export default function RoomPage() {
       setPlatform(platform || 'youtube');
       setInitialState(null);
       if (title && videoId) {
-        const label = platform === 'twitch-live' ? 'En vivo' : 'Reproduciendo ahora';
+        const label = (platform === 'twitch-live' || platform === 'kick-live') ? 'En vivo' : 'Reproduciendo ahora';
         setMessages(prev => [...prev, {
           type: 'system',
           subtype: 'now-playing',
@@ -426,6 +426,14 @@ export default function RoomPage() {
     return null;
   };
 
+  const extractKickInfo = (url) => {
+    const liveMatch = url.match(/kick\.com\/([a-zA-Z0-9_]{1,25})\/?$/);
+    if (liveMatch && !['video', 'videos', 'category', 'categories'].includes(liveMatch[1].toLowerCase())) {
+      return { platform: 'kick-live', id: liveMatch[1] };
+    }
+    return null;
+  };
+
   const playNow = () => {
     const twitch = extractTwitchInfo(urlInput);
     if (twitch) {
@@ -433,8 +441,14 @@ export default function RoomPage() {
       setUrlInput('');
       return;
     }
+    const kick = extractKickInfo(urlInput);
+    if (kick) {
+      socket.emit('video-change', { videoId: kick.id, platform: kick.platform });
+      setUrlInput('');
+      return;
+    }
     const id = extractVideoId(urlInput);
-    if (!id) return alert('URL de YouTube o Twitch inválida');
+    if (!id) return alert('URL de YouTube, Twitch o Kick inválida');
     socket.emit('video-change', { videoId: id, platform: 'youtube' });
     setUrlInput('');
   };
@@ -547,7 +561,7 @@ export default function RoomPage() {
         </button>
         <div className="url-bar">
           <input
-            placeholder="YouTube, Twitch o playlist..."
+            placeholder="YouTube, Twitch, Kick o playlist..."
             value={urlInput}
             onChange={e => setUrlInput(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && playNow()}
@@ -657,7 +671,7 @@ export default function RoomPage() {
 
       <div className="mobile-url-bar">
         <input
-          placeholder="YouTube, Twitch o playlist..."
+          placeholder="YouTube, Twitch, Kick o playlist..."
           value={urlInput}
           onChange={e => setUrlInput(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && playNow()}

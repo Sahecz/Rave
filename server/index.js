@@ -196,7 +196,7 @@ io.on('connection', (socket) => {
     const roomId = currentRoom;
     const room   = getRoom(roomId);
     if (!room) return;
-    const validPlatforms = new Set(['youtube', 'twitch-live', 'twitch-vod']);
+    const validPlatforms = new Set(['youtube', 'twitch-live', 'twitch-vod', 'kick-live']);
     room.videoId     = videoId;
     room.platform    = validPlatforms.has(platform) ? platform : 'youtube';
     room.isPlaying   = false;
@@ -211,6 +211,8 @@ io.on('connection', (socket) => {
       title = videoId; // el channel name es el identificador
     } else if (room.platform === 'twitch-vod') {
       title = `VOD ${videoId}`;
+    } else if (room.platform === 'kick-live') {
+      title = videoId; // el channel name es el identificador
     }
 
     io.to(roomId).emit('video-change', { videoId, platform: room.platform, title });

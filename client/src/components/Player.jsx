@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import YouTube from 'react-youtube';
 import socket from '../socket';
 import TwitchPlayer from './TwitchPlayer';
+import KickPlayer from './KickPlayer';
 
 export default function Player({ videoId, platform = 'youtube', initialState }) {
   const playerRef = useRef(null);
@@ -173,7 +174,7 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
         <div className="placeholder-content">
           <div className="placeholder-ring">▶</div>
           <h3>Nada reproduciéndose</h3>
-          <p>Pega un link de YouTube o Twitch en la barra de arriba.</p>
+          <p>Pega un link de YouTube, Twitch o Kick en la barra de arriba.</p>
         </div>
       </div>
     );
@@ -183,6 +184,14 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
     return (
       <div className="player-wrapper">
         <TwitchPlayer mediaId={videoId} platform={platform} initialState={initialState} />
+      </div>
+    );
+  }
+
+  if (platform === 'kick-live') {
+    return (
+      <div className="player-wrapper">
+        <KickPlayer channel={videoId} />
       </div>
     );
   }
