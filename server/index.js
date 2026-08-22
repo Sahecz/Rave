@@ -26,15 +26,15 @@ app.use(cors());
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
 const rooms = new Map();
-const MAX_QUEUE   = 50;
+const MAX_QUEUE = 50;
 const MAX_MSG_LEN = 500;
 const MAX_MEDIA_SIZE = 5_000_000;
 const MAX_AVATAR_LEN = 250_000; // el cliente redimensiona/comprime antes de subir
 const SYNC_COOLDOWN = 100; // ms entre eventos play/pause/seek por socket
-const ALLOWED_REACTIONS = new Set(['👍','❤️','😂','😮','😢','🔥','👏','🎵']);
+const ALLOWED_REACTIONS = new Set(['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎵', '🏳️‍🌈', 'nigger', '🤮']);
 const ALLOWED_MSG_TYPES = new Set(['text', 'gif', 'image', 'voice']);
 const ALLOWED_EFFECTS = new Set(['semen', 'sonido']);
-const ALLOWED_SOUNDS = new Set(['screaming_man']); // debe reflejar client/src/sounds.js
+const ALLOWED_SOUNDS = new Set(['screaming_man', 'chupame_el_pito', 'gato_riendo', 'tu_que_ves_putito']); // debe reflejar client/src/sounds.js
 const EFFECT_COOLDOWN = 3000; // ms entre efectos por sala, para no saturar a todos
 
 function sanitizeAvatar(avatar) {
@@ -88,11 +88,11 @@ function playNext(roomId, room) {
     return;
   }
   const next = room.queue.shift();
-  room.videoId     = next.videoId;
-  room.platform    = 'youtube';
-  room.isPlaying   = false;
+  room.videoId = next.videoId;
+  room.platform = 'youtube';
+  room.isPlaying = false;
   room.currentTime = 0;
-  room.lastUpdate  = Date.now();
+  room.lastUpdate = Date.now();
   io.to(roomId).emit('video-change', { videoId: next.videoId, platform: 'youtube', title: next.title || null });
   io.to(roomId).emit('queue-updated', { queue: room.queue });
 }
@@ -113,14 +113,14 @@ function shutdown(signal) {
   setTimeout(() => process.exit(0), 5_000).unref();
 }
 process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT',  () => shutdown('SIGINT'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 process.on('unhandledRejection', (err) => console.error('unhandledRejection:', err));
-process.on('uncaughtException',  (err) => console.error('uncaughtException:', err));
+process.on('uncaughtException', (err) => console.error('uncaughtException:', err));
 
 io.on('connection', (socket) => {
   let currentRoom = null;
-  let username    = null;
+  let username = null;
 
   // Rate limit por socket para eventos de sincronización
   const lastSync = { play: 0, pause: 0, seek: 0 };
@@ -137,7 +137,7 @@ io.on('connection', (socket) => {
   socket.on('join-room', guard(({ roomId, name, avatar }) => {
     if (typeof roomId !== 'string' || typeof name !== 'string') return;
     currentRoom = roomId;
-    username    = name.slice(0, 30);
+    username = name.slice(0, 30);
     socket.join(roomId);
 
     // La sala se crea aquí y solo aquí
@@ -165,14 +165,14 @@ io.on('connection', (socket) => {
     else room.avatars.delete(username);
 
     socket.emit('room-state', {
-      videoId:     room.videoId,
-      platform:    room.platform,
-      isPlaying:   room.isPlaying,
+      videoId: room.videoId,
+      platform: room.platform,
+      isPlaying: room.isPlaying,
       currentTime: getRoomCurrentTime(room),
-      users:       Array.from(room.users.values()),
-      queue:       room.queue,
-      messages:    room.messages,
-      avatars:     Object.fromEntries(room.avatars)
+      users: Array.from(room.users.values()),
+      queue: room.queue,
+      messages: room.messages,
+      avatars: Object.fromEntries(room.avatars)
     });
 
     socket.to(roomId).emit('user-joined', {
@@ -195,14 +195,14 @@ io.on('connection', (socket) => {
   socket.on('video-change', guard(async ({ videoId, platform = 'youtube' }) => {
     if (!currentRoom) return;
     const roomId = currentRoom;
-    const room   = getRoom(roomId);
+    const room = getRoom(roomId);
     if (!room) return;
     const validPlatforms = new Set(['youtube', 'twitch-live', 'twitch-vod', 'kick-live']);
-    room.videoId     = videoId;
-    room.platform    = validPlatforms.has(platform) ? platform : 'youtube';
-    room.isPlaying   = false;
+    room.videoId = videoId;
+    room.platform = validPlatforms.has(platform) ? platform : 'youtube';
+    room.isPlaying = false;
     room.currentTime = 0;
-    room.lastUpdate  = Date.now();
+    room.lastUpdate = Date.now();
 
     let title = null;
     if (room.platform === 'youtube') {
@@ -234,10 +234,10 @@ io.on('connection', (socket) => {
     const item = { videoId, title, addedBy: username };
 
     if (!room.videoId) {
-      room.videoId     = videoId;
-      room.isPlaying   = false;
+      room.videoId = videoId;
+      room.isPlaying = false;
       room.currentTime = 0;
-      room.lastUpdate  = Date.now();
+      room.lastUpdate = Date.now();
       io.to(roomId).emit('video-change', { videoId });
     } else {
       room.queue.push(item);
@@ -304,10 +304,10 @@ io.on('connection', (socket) => {
 
     if (!room.videoId) {
       const first = sanitized.shift();
-      room.videoId     = first.videoId;
-      room.isPlaying   = false;
+      room.videoId = first.videoId;
+      room.isPlaying = false;
       room.currentTime = 0;
-      room.lastUpdate  = Date.now();
+      room.lastUpdate = Date.now();
       io.to(currentRoom).emit('video-change', { videoId: first.videoId });
     }
 
@@ -323,9 +323,9 @@ io.on('connection', (socket) => {
     lastSync.play = now;
     const room = getRoom(currentRoom);
     if (!room) return;
-    room.isPlaying   = true;
+    room.isPlaying = true;
     room.currentTime = currentTime;
-    room.lastUpdate  = now;
+    room.lastUpdate = now;
     socket.to(currentRoom).emit('play', { currentTime });
   }));
 
@@ -336,9 +336,9 @@ io.on('connection', (socket) => {
     lastSync.pause = now;
     const room = getRoom(currentRoom);
     if (!room) return;
-    room.isPlaying   = false;
+    room.isPlaying = false;
     room.currentTime = currentTime;
-    room.lastUpdate  = now;
+    room.lastUpdate = now;
     socket.to(currentRoom).emit('pause', { currentTime });
   }));
 
@@ -350,7 +350,7 @@ io.on('connection', (socket) => {
     const room = getRoom(currentRoom);
     if (!room) return;
     room.currentTime = currentTime;
-    room.lastUpdate  = now;
+    room.lastUpdate = now;
     socket.to(currentRoom).emit('seek', { currentTime });
   }));
 
@@ -388,19 +388,19 @@ io.on('connection', (socket) => {
     let sanitizedReply = null;
     if (replyTo && typeof replyTo === 'object') {
       sanitizedReply = {
-        name:    typeof replyTo.name    === 'string' ? replyTo.name.slice(0, 30)    : '',
+        name: typeof replyTo.name === 'string' ? replyTo.name.slice(0, 30) : '',
         message: typeof replyTo.message === 'string' ? replyTo.message.slice(0, 200) : '',
-        type:    typeof replyTo.type    === 'string' ? replyTo.type                 : 'text',
+        type: typeof replyTo.type === 'string' ? replyTo.type : 'text',
       };
     }
 
     const msg = {
-      id:        room.nextMsgId++,
-      name:      username,
-      message:   type === 'text' ? message.trim() : '',
-      type:      type,
-      url:       url || null,
-      replyTo:   sanitizedReply,
+      id: room.nextMsgId++,
+      name: username,
+      message: type === 'text' ? message.trim() : '',
+      type: type,
+      url: url || null,
+      replyTo: sanitizedReply,
       timestamp: Date.now(),
       reactions: {}
     };
@@ -578,7 +578,7 @@ io.on('connection', (socket) => {
   socket.on('leave-room', guard(() => {
     if (!currentRoom) return;
     const roomId = currentRoom;
-    const room   = getRoom(roomId);
+    const room = getRoom(roomId);
     if (room) {
       cleanupChess(room, roomId);
       if (room.voice.has(username)) {
@@ -598,7 +598,7 @@ io.on('connection', (socket) => {
   socket.on('disconnect', guard(() => {
     if (!currentRoom) return;
     const roomId = currentRoom;
-    const room   = getRoom(roomId);
+    const room = getRoom(roomId);
     if (room) {
       cleanupChess(room, roomId);
       if (room.voice.has(username)) {
