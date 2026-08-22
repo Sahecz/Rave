@@ -7,6 +7,7 @@ import Queue from '../components/Queue';
 import ChessGame from '../components/Chess';
 import EffectOverlay, { EFFECT_DURATION_MS } from '../components/EffectOverlay';
 import { useVoiceChat } from '../hooks/useVoiceChat';
+import { SOUNDS } from '../sounds';
 
 const YT_KEY = import.meta.env.VITE_YOUTUBE_API_KEY;
 
@@ -330,7 +331,12 @@ export default function RoomPage() {
       setChessGame(prev => prev ? { ...prev, gameStatus: 'ended', winner, endReason: reason } : null);
     });
 
-    socket.on('play-effect', ({ effect, name: from }) => {
+    socket.on('play-effect', ({ effect, sound, name: from }) => {
+      if (effect === 'sonido') {
+        const s = SOUNDS.find(s => s.key === sound);
+        if (s) new Audio(s.file).play().catch(() => {});
+        return;
+      }
       clearTimeout(effectTimeoutRef.current);
       setActiveEffect({ effect, name: from });
       effectTimeoutRef.current = setTimeout(() => setActiveEffect(null), EFFECT_DURATION_MS);

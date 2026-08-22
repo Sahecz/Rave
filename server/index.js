@@ -33,7 +33,8 @@ const MAX_AVATAR_LEN = 250_000; // el cliente redimensiona/comprime antes de sub
 const SYNC_COOLDOWN = 100; // ms entre eventos play/pause/seek por socket
 const ALLOWED_REACTIONS = new Set(['👍','❤️','😂','😮','😢','🔥','👏','🎵']);
 const ALLOWED_MSG_TYPES = new Set(['text', 'gif', 'image', 'voice']);
-const ALLOWED_EFFECTS = new Set(['semen']);
+const ALLOWED_EFFECTS = new Set(['semen', 'sonido']);
+const ALLOWED_SOUNDS = new Set(['screaming_man']); // debe reflejar client/src/sounds.js
 const EFFECT_COOLDOWN = 3000; // ms entre efectos por sala, para no saturar a todos
 
 function sanitizeAvatar(avatar) {
@@ -408,15 +409,20 @@ io.on('connection', (socket) => {
     io.to(currentRoom).emit('chat-message', msg);
   }));
 
-  socket.on('trigger-effect', guard(({ effect }) => {
+  socket.on('trigger-effect', guard(({ effect, sound }) => {
     if (!currentRoom) return;
     if (typeof effect !== 'string' || !ALLOWED_EFFECTS.has(effect)) return;
+    if (effect === 'sonido') {
+      if (typeof sound !== 'string' || !ALLOWED_SOUNDS.has(sound)) return;
+    }
     const room = getRoom(currentRoom);
     if (!room) return;
     const now = Date.now();
     if (room.lastEffect && now - room.lastEffect < EFFECT_COOLDOWN) return;
     room.lastEffect = now;
-    io.to(currentRoom).emit('play-effect', { effect, name: username });
+    io.to(currentRoom).emit('play-effect', effect === 'sonido'
+      ? { effect, sound, name: username }
+      : { effect, name: username });
   }));
 
   socket.on('react-message', guard(({ msgId, emoji }) => {

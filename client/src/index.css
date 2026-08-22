@@ -1690,6 +1690,41 @@ button:disabled { background: var(--surface-3); color: var(--text-3); cursor: no
   text-overflow: ellipsis;
 }
 
+.sound-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0.75rem;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+  animation: fadeIn 0.12s ease;
+}
+.sound-picker-hint {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.sound-picker-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.sound-picker-btn {
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.78rem;
+  color: var(--text-1);
+  cursor: pointer;
+  min-height: unset;
+  transition: transform 0.1s, background 0.1s, border-color 0.1s;
+}
+.sound-picker-btn:hover  { background: var(--accent-dim); border-color: var(--accent); }
+.sound-picker-btn:active { transform: scale(0.96); }
+
 .chat-reply-preview {
   display: flex;
   align-items: center;

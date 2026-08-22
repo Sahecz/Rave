@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import socket from '../socket';
 import GiphyPicker from './GiphyPicker';
+import { SOUNDS } from '../sounds';
 
 function formatTime(ts) {
   return new Date(ts).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
@@ -98,6 +99,7 @@ function getUserHue(name) {
 const MAX_RECORDING_MS = 60_000;
 
 const CHAT_COMMANDS = { '/semen': 'semen' };
+const SOUND_COMMAND = '/sonido';
 
 export default function Chat({ name, messages, chessActive, onChessInvite, onChessAccept, onChessDecline }) {
   const [input, setInput]             = useState('');
@@ -214,25 +216,46 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
     socket.emit('stop-typing');
   };
 
+  const clearInput = () => {
+    stopTyping();
+    setInput('');
+    if (inputRef.current) inputRef.current.style.height = 'auto';
+  };
+
+  const pickSound = (key) => {
+    socket.emit('trigger-effect', { effect: 'sonido', sound: key });
+    clearInput();
+  };
+
   const sendText = () => {
     const trimmed = input.trim();
     if (!trimmed) return;
 
-    const effect = CHAT_COMMANDS[trimmed.toLowerCase()];
+    const lower = trimmed.toLowerCase();
+
+    const effect = CHAT_COMMANDS[lower];
     if (effect) {
       socket.emit('trigger-effect', { effect });
-      stopTyping();
-      setInput('');
-      if (inputRef.current) inputRef.current.style.height = 'auto';
+      clearInput();
+      return;
+    }
+
+    if (lower === SOUND_COMMAND) return; // se elige del menú, no se envía a mano
+
+    if (lower.startsWith(`${SOUND_COMMAND}:`)) {
+      const key = lower.slice(SOUND_COMMAND.length + 1);
+      if (SOUNDS.some(s => s.key === key)) pickSound(key);
       return;
     }
 
     socket.emit('chat-message', { type: 'text', message: trimmed, replyTo: replyTo || undefined });
-    stopTyping();
     setInput('');
     setReplyTo(null);
+    stopTyping();
     if (inputRef.current) inputRef.current.style.height = 'auto';
   };
+
+  const showSoundPicker = input.trim().toLowerCase() === SOUND_COMMAND;
 
   const sendGif = (url) => {
     socket.emit('chat-message', { type: 'gif', url, replyTo: replyTo || undefined });
@@ -482,6 +505,21 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
             <div className="chat-reply-preview-text">{replyPreviewText(replyTo)}</div>
           </div>
           <button className="chat-reply-cancel" onClick={() => setReplyTo(null)}>✕</button>
+        </div>
+      )}
+
+      {showSoundPicker && (
+        <div className="sound-picker">
+          <span className="sound-picker-hint">Elige un sonido:</span>
+          <div className="sound-picker-list">
+            {SOUNDS.map(s => (
+              <button
+                key={s.key}
+                className="sound-picker-btn"
+                onClick={() => pickSound(s.key)}
+              >{s.label}</button>
+            ))}
+          </div>
         </div>
       )}
 
