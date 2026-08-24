@@ -34,7 +34,7 @@ const SYNC_COOLDOWN = 100; // ms entre eventos play/pause/seek por socket
 const ALLOWED_REACTIONS = new Set(['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎵', '🏳️‍🌈', 'nigger', '🤮']);
 const ALLOWED_MSG_TYPES = new Set(['text', 'gif', 'image', 'voice']);
 const ALLOWED_EFFECTS = new Set(['semen', 'sonido']);
-const ALLOWED_SOUNDS = new Set(['screaming_man', 'chupame_el_pito', 'gato_riendo', 'tu_que_ves_putito']); // debe reflejar client/src/sounds.js
+const ALLOWED_SOUNDS = new Set(['screaming_man', 'chupame_el_pito', 'gato_riendo', 'tu_que_ves_putito', 'los_marcianos_bebe', 'cortando_mortadela']); // debe reflejar client/src/sounds.js
 const EFFECT_COOLDOWN = 3000; // ms entre efectos por sala, para no saturar a todos
 
 function sanitizeAvatar(avatar) {
