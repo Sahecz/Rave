@@ -10,5 +10,6 @@ export const SOUNDS = [
   { key: 'llego_llego', label: 'Llegó llegó', file: '/sounds/llego_llego.mp3' },
   { key: 'la_tuya', label: 'La tuya', file: '/sounds/la_tuya.mp3' },
   { key: 'door_knocking', label: 'Toc toc', file: '/sounds/door_knocking.mp3' },
-  { key: 'que_dificil', label: 'Que dificil!', file: '/sounds/que_dificil.mp3' },
+  { key: 'que_dificil', label: 'Que dificil', file: '/sounds/que_dificil.mp3' },
+  { key: 'cucu', label: 'Cucu', file: '/sounds/cucu.mp3' },
 ];
