@@ -13,7 +13,7 @@ function fmt(s) {
 
 function replyPreviewText(replyTo) {
   if (!replyTo) return '';
-  if (replyTo.type === 'gif')   return '[GIF]';
+  if (replyTo.type === 'gif') return '[GIF]';
   if (replyTo.type === 'image') return '[Foto]';
   if (replyTo.type === 'voice') return '[Audio]';
   return replyTo.message;
@@ -29,10 +29,10 @@ function getWaveformBars(url) {
 }
 
 function VoicePlayer({ url }) {
-  const [playing, setPlaying]       = useState(false);
-  const [progress, setProgress]     = useState(0);
-  const [currentTime, setCurrent]   = useState(0);
-  const [duration, setDuration]     = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [currentTime, setCurrent] = useState(0);
+  const [duration, setDuration] = useState(0);
   const audioRef = useRef(null);
   const bars = useMemo(() => getWaveformBars(url), [url]);
 
@@ -45,7 +45,7 @@ function VoicePlayer({ url }) {
   const seek = (e) => {
     if (!audioRef.current || !duration) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const pct  = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     audioRef.current.currentTime = pct * duration;
   };
 
@@ -53,8 +53,8 @@ function VoicePlayer({ url }) {
     <div className="voice-player">
       <button className="vp-btn" onClick={toggle}>
         {playing
-          ? <svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor"><rect x="1" y="0" width="3" height="10"/><rect x="6" y="0" width="3" height="10"/></svg>
-          : <svg width="8" height="9" viewBox="0 0 10 10" fill="currentColor"><polygon points="1,0 10,5 1,10"/></svg>
+          ? <svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor"><rect x="1" y="0" width="3" height="10" /><rect x="6" y="0" width="3" height="10" /></svg>
+          : <svg width="8" height="9" viewBox="0 0 10 10" fill="currentColor"><polygon points="1,0 10,5 1,10" /></svg>
         }
       </button>
       <div className="vp-waveform" onClick={seek}>
@@ -88,7 +88,7 @@ function VoicePlayer({ url }) {
   );
 }
 
-const REACTIONS = ['👍','❤️','😂','😮','😢','🔥','👏','🎵'];
+const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎵', '🏳️‍🌈', 'nigger', '🤮'];
 
 function getUserHue(name) {
   let hash = 0;
@@ -102,23 +102,23 @@ const CHAT_COMMANDS = { '/semen': 'semen' };
 const SOUND_COMMAND = '/sonido';
 
 export default function Chat({ name, messages, chessActive, onChessInvite, onChessAccept, onChessDecline }) {
-  const [input, setInput]             = useState('');
-  const [showGiphy, setShowGiphy]     = useState(false);
-  const [lightbox, setLightbox]       = useState(null);
-  const [replyTo, setReplyTo]         = useState(null);
-  const [typingUsers, setTypingUsers]     = useState([]);
+  const [input, setInput] = useState('');
+  const [showGiphy, setShowGiphy] = useState(false);
+  const [lightbox, setLightbox] = useState(null);
+  const [replyTo, setReplyTo] = useState(null);
+  const [typingUsers, setTypingUsers] = useState([]);
   const [openPickerFor, setOpenPickerFor] = useState(null);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSecs, setRecordingSecs] = useState(0);
   const [showScrollBtn, setShowScrollBtn] = useState(false);
-  const bottomRef        = useRef(null);
-  const chatRef          = useRef(null);
-  const isAtBottomRef    = useRef(true);
-  const fileRef          = useRef(null);
-  const typingTimeout    = useRef(null);
-  const inputRef         = useRef(null);
+  const bottomRef = useRef(null);
+  const chatRef = useRef(null);
+  const isAtBottomRef = useRef(true);
+  const fileRef = useRef(null);
+  const typingTimeout = useRef(null);
+  const inputRef = useRef(null);
   const mediaRecorderRef = useRef(null);
-  const audioChunksRef   = useRef([]);
+  const audioChunksRef = useRef([]);
   const recordingTimerRef = useRef(null);
 
   useEffect(() => {
@@ -160,12 +160,12 @@ export default function Chat({ name, messages, chessActive, onChessInvite, onChe
   };
 
   useEffect(() => {
-    const onTyping     = ({ name: n }) => setTypingUsers(prev => prev.includes(n) ? prev : [...prev, n]);
+    const onTyping = ({ name: n }) => setTypingUsers(prev => prev.includes(n) ? prev : [...prev, n]);
     const onStopTyping = ({ name: n }) => setTypingUsers(prev => prev.filter(x => x !== n));
-    socket.on('typing',      onTyping);
+    socket.on('typing', onTyping);
     socket.on('stop-typing', onStopTyping);
     return () => {
-      socket.off('typing',      onTyping);
+      socket.off('typing', onTyping);
       socket.off('stop-typing', onStopTyping);
       socket.emit('stop-typing');
       clearTimeout(typingTimeout.current);

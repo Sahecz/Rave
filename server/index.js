@@ -31,10 +31,22 @@ const MAX_MSG_LEN = 500;
 const MAX_MEDIA_SIZE = 5_000_000;
 const MAX_AVATAR_LEN = 250_000; // el cliente redimensiona/comprime antes de subir
 const SYNC_COOLDOWN = 100; // ms entre eventos play/pause/seek por socket
-const ALLOWED_REACTIONS = new Set(['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎵', '🏳️‍🌈', 'nigger', '🤮']);
+const ALLOWED_REACTIONS = new Set(['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎵', '🏳️‍🌈', '🤮']);
 const ALLOWED_MSG_TYPES = new Set(['text', 'gif', 'image', 'voice']);
 const ALLOWED_EFFECTS = new Set(['semen', 'sonido']);
-const ALLOWED_SOUNDS = new Set(['screaming_man', 'chupame_el_pito', 'gato_riendo', 'tu_que_ves_putito', 'los_marcianos_bebe', 'comiendo_mortadela', 'llego_llego', 'la_tuya', 'door_knocking', 'que_dificil', 'cucu']); // debe reflejar client/src/sounds.js
+const ALLOWED_SOUNDS = new Set([
+  'screaming_man',
+  'chupame_el_pito',
+  'gato_riendo',
+  'tu_que_ves_putito',
+  'los_marcianos_bebe',
+  'comiendo_mortadela',
+  'llego_llego',
+  'la_tuya',
+  'door_knocking',
+  'que_dificil',
+  'cucu',
+]); // debe reflejar client/src/sounds.js
 const EFFECT_COOLDOWN = 3000; // ms entre efectos por sala, para no saturar a todos
 
 function sanitizeAvatar(avatar) {
