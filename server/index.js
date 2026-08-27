@@ -170,6 +170,20 @@ io.on('connection', (socket) => {
       });
     }
     const room = rooms.get(roomId);
+
+    // Reconexión: ya había un socket con este mismo nombre en la sala (típico tras
+    // un corte de red breve — el cliente reconecta con un socket.id nuevo antes de
+    // que el viejo expire por pingTimeout). Reemplazamos la entrada vieja al toque
+    // en vez de dejar ambas convivir, para no duplicar al usuario en el lobby ni
+    // disparar un "user-left" falso cuando el viejo socket finalmente muera.
+    const staleSocketId = findSocketId(room, username);
+    const isReconnect = !!staleSocketId && staleSocketId !== socket.id;
+    if (isReconnect) {
+      console.log(`[${roomId}] ${username} reconectó (socket ${staleSocketId} -> ${socket.id})`);
+      room.users.delete(staleSocketId);
+      io.sockets.sockets.get(staleSocketId)?.disconnect(true);
+    }
+
     room.users.set(socket.id, username);
 
     const cleanAvatar = sanitizeAvatar(avatar);
@@ -187,11 +201,13 @@ io.on('connection', (socket) => {
       avatars: Object.fromEntries(room.avatars)
     });
 
-    socket.to(roomId).emit('user-joined', {
-      name: username,
-      avatar: room.avatars.get(username) || null,
-      users: Array.from(room.users.values())
-    });
+    if (!isReconnect) {
+      socket.to(roomId).emit('user-joined', {
+        name: username,
+        avatar: room.avatars.get(username) || null,
+        users: Array.from(room.users.values())
+      });
+    }
   }));
 
   socket.on('update-avatar', guard(({ avatar }) => {
@@ -592,15 +608,21 @@ io.on('connection', (socket) => {
     const roomId = currentRoom;
     const room = getRoom(roomId);
     if (room) {
-      cleanupChess(room, roomId);
-      if (room.voice.has(username)) {
-        room.voice.delete(username);
-        socket.to(roomId).emit('voice-left', { name: username });
-      }
       room.users.delete(socket.id);
-      if (!Array.from(room.users.values()).includes(username)) room.avatars.delete(username);
       const users = Array.from(room.users.values());
-      socket.to(roomId).emit('user-left', { name: username, users });
+      const stillPresent = users.includes(username);
+      // Si el usuario sigue en la sala (reconectó bajo otro socket.id), no tocar
+      // su ajedrez/voz ni avisar que se fue — evita el spam de "se unió/salió"
+      // y que una reconexión corte una partida activa.
+      if (!stillPresent) {
+        cleanupChess(room, roomId);
+        if (room.voice.has(username)) {
+          room.voice.delete(username);
+          socket.to(roomId).emit('voice-left', { name: username });
+        }
+        room.avatars.delete(username);
+        socket.to(roomId).emit('user-left', { name: username, users });
+      }
       if (room.users.size === 0) rooms.delete(roomId);
     }
     socket.leave(roomId);
@@ -612,15 +634,20 @@ io.on('connection', (socket) => {
     const roomId = currentRoom;
     const room = getRoom(roomId);
     if (room) {
-      cleanupChess(room, roomId);
-      if (room.voice.has(username)) {
-        room.voice.delete(username);
-        io.to(roomId).emit('voice-left', { name: username });
-      }
       room.users.delete(socket.id);
-      if (!Array.from(room.users.values()).includes(username)) room.avatars.delete(username);
       const users = Array.from(room.users.values());
-      io.to(roomId).emit('user-left', { name: username, users });
+      const stillPresent = users.includes(username);
+      // Este socket puede ser el "viejo" de una reconexión que ya fue reemplazado
+      // en join-room — si el nombre sigue presente, no tocar ajedrez/voz ni avisar.
+      if (!stillPresent) {
+        cleanupChess(room, roomId);
+        if (room.voice.has(username)) {
+          room.voice.delete(username);
+          io.to(roomId).emit('voice-left', { name: username });
+        }
+        room.avatars.delete(username);
+        io.to(roomId).emit('user-left', { name: username, users });
+      }
       if (room.users.size === 0) rooms.delete(roomId);
     }
     currentRoom = null;

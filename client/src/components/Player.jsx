@@ -44,11 +44,18 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
 
   useEffect(() => {
     if (!initialState) return;
-    if (playerRef.current) {
-      applySync(initialState.currentTime, initialState.isPlaying);
-    } else {
+    if (!playerRef.current) {
       pendingState.current = initialState;
+      return;
     }
+    // Llega un room-state nuevo en cada reconexión del socket (incluida una
+    // caída silenciosa de medio segundo). Si el reproductor ya está donde
+    // debería, un seekTo igual corta/traba el video sin necesidad — solo
+    // resincronizar cuando hay drift real o el estado play/pause no coincide.
+    const isCurrentlyPlaying = playerRef.current.getPlayerState() === 1;
+    const drift = Math.abs(playerRef.current.getCurrentTime() - initialState.currentTime);
+    if (isCurrentlyPlaying === initialState.isPlaying && drift < 2) return;
+    applySync(initialState.currentTime, initialState.isPlaying);
   }, [initialState]);
 
   useEffect(() => {
