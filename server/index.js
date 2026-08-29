@@ -92,6 +92,7 @@ async function fetchVideoTitle(videoId) {
 }
 
 function playNext(roomId, room) {
+  room.videoEndProcessed = false;
   if (room.queue.length === 0) {
     room.videoId = null;
     room.isPlaying = false;
@@ -166,7 +167,8 @@ io.on('connection', (socket) => {
         nextMsgId: 0,
         chess: null,
         voice: new Set(),
-        avatars: new Map()
+        avatars: new Map(),
+        videoEndProcessed: false
       });
     }
     const room = rooms.get(roomId);
@@ -231,6 +233,7 @@ io.on('connection', (socket) => {
     room.isPlaying = false;
     room.currentTime = 0;
     room.lastUpdate = Date.now();
+    room.videoEndProcessed = false;
 
     let title = null;
     if (room.platform === 'youtube') {
@@ -266,6 +269,7 @@ io.on('connection', (socket) => {
       room.isPlaying = false;
       room.currentTime = 0;
       room.lastUpdate = Date.now();
+      room.videoEndProcessed = false;
       io.to(roomId).emit('video-change', { videoId });
     } else {
       room.queue.push(item);
@@ -284,6 +288,12 @@ io.on('connection', (socket) => {
     if (!currentRoom) return;
     const room = getRoom(currentRoom);
     if (!room) return;
+    // Cada cliente en la sala reporta el fin del video por su cuenta (cada uno
+    // corre su propio reproductor de YouTube) — sin esta bandera, dos personas
+    // escuchando disparan dos 'video-ended' casi simultáneos y playNext avanza
+    // la cola dos veces, saltándose la siguiente canción.
+    if (room.videoEndProcessed) return;
+    room.videoEndProcessed = true;
     playNext(currentRoom, room);
   }));
 
@@ -336,6 +346,7 @@ io.on('connection', (socket) => {
       room.isPlaying = false;
       room.currentTime = 0;
       room.lastUpdate = Date.now();
+      room.videoEndProcessed = false;
       io.to(currentRoom).emit('video-change', { videoId: first.videoId });
     }
 

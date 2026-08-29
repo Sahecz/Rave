@@ -13,6 +13,12 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
   const isPlayingRef = useRef(false);
   const lastKnownTime = useRef(0);
   const lastKnownTimestamp = useRef(0);
+  // Rastrea si el video "debería" estar sonando, independientemente de si el
+  // playVideo() más reciente realmente tuvo efecto — el reproductor de YouTube
+  // embebido no devuelve una promesa que rechace cuando el navegador bloquea
+  // el autoplay en una pestaña en segundo plano, así que no hay forma directa
+  // de detectar ese bloqueo. Se usa como red de seguridad al recuperar el foco.
+  const shouldBePlaying = useRef(false);
   const [needsTap, setNeedsTap] = useState(false);
 
   const applySync = (currentTime, shouldPlay) => {
@@ -23,6 +29,7 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
     // para que el detector de drift no detecte un falso salto
     lastKnownTime.current = currentTime;
     lastKnownTimestamp.current = Date.now();
+    shouldBePlaying.current = shouldPlay;
     if (shouldPlay) {
       if (document.hidden) {
         // El navegador bloquea play() en tabs en segundo plano — se aplica al volver al foco
@@ -125,6 +132,17 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
           isResumingFromHidden.current = true;
           if (playerRef.current) {
             lastKnownTime.current = playerRef.current.getCurrentTime();
+            // Red de seguridad: si debería estar sonando (p.ej. el navegador bloqueó
+            // en silencio el autoplay del siguiente video mientras estaba en segundo
+            // plano) pero el reproductor quedó pausado, se reintenta aquí — este
+            // playVideo() sí corre con la pestaña visible, así que no lo bloquea.
+            const state = playerRef.current.getPlayerState();
+            if (shouldBePlaying.current && state !== 1 && state !== 3) {
+              const p = playerRef.current.playVideo();
+              if (p && typeof p.catch === 'function') {
+                p.catch(() => setNeedsTap(true));
+              }
+            }
           }
           lastKnownTimestamp.current = Date.now();
           setTimeout(() => { isResumingFromHidden.current = false; }, 300);
@@ -142,6 +160,7 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
       pendingState.current = null;
     } else {
       // Primer video cargado en la sesión sin estado de sync → autoplay
+      shouldBePlaying.current = true;
       const p = e.target.playVideo();
       if (p && typeof p.catch === 'function') {
         p.catch(() => setNeedsTap(true));
@@ -157,17 +176,20 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
 
     if (state === 5) {
       // Video nuevo cargado (cueVideoById) → autoplay
+      shouldBePlaying.current = true;
       e.target.playVideo();
       return;
     }
     if (state === 1) {
       setNeedsTap(false);
       isPlayingRef.current = true;
+      shouldBePlaying.current = true;
       lastKnownTime.current = currentTime;
       lastKnownTimestamp.current = Date.now();
       socket.emit('play', { currentTime });
     } else if (state === 2) {
       isPlayingRef.current = false;
+      shouldBePlaying.current = false;
       socket.emit('pause', { currentTime });
     } else if (state === 0) {
       isPlayingRef.current = false;
