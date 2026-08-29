@@ -19,6 +19,17 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
   // el autoplay en una pestaña en segundo plano, así que no hay forma directa
   // de detectar ese bloqueo. Se usa como red de seguridad al recuperar el foco.
   const shouldBePlaying = useRef(false);
+  // react-youtube destruye y recrea el iframe entero cada vez que cambia la
+  // prop videoId (ver resetPlayer en su código fuente) — eso crea un browsing
+  // context nuevo por canción, lo cual reactiva el bloqueo de autoplay del
+  // navegador en pestañas en segundo plano, aun cuando ya hubo interacción
+  // del usuario. Por eso el <YouTube> de abajo se monta una sola vez con
+  // mountedVideoIdRef (nunca cambia) y los cambios de canción posteriores se
+  // aplican a mano con loadVideoById sobre el mismo reproductor — igual que
+  // hace YouTube.com al avanzar de canción en una playlist sin recrear nada.
+  const mountedVideoIdRef = useRef(undefined);
+  const loadedVideoIdRef = useRef(undefined);
+  const pendingVideoLoad = useRef(null);
   const [needsTap, setNeedsTap] = useState(false);
 
   const applySync = (currentTime, shouldPlay) => {
@@ -153,8 +164,43 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
+  const showingYouTube = platform === 'youtube' && !!videoId;
+
+  // Cambio de canción con el reproductor ya montado: no tocar la prop videoId
+  // del <YouTube> (ver nota arriba) — se carga a mano sobre el mismo iframe.
+  useEffect(() => {
+    if (!showingYouTube) return;
+    if (loadedVideoIdRef.current === undefined) return; // aún no hay montaje inicial
+    if (videoId === loadedVideoIdRef.current) return;
+    loadedVideoIdRef.current = videoId;
+    shouldBePlaying.current = true;
+    if (playerRef.current) {
+      playerRef.current.loadVideoById(videoId);
+    } else {
+      pendingVideoLoad.current = videoId;
+    }
+  }, [videoId, showingYouTube]);
+
+  // El iframe de YouTube se desmontó (cola vacía o se cambió a Twitch/Kick) —
+  // limpiar referencias para que la próxima vez que aparezca sea un montaje
+  // fresco de verdad, no un loadVideoById sobre un reproductor ya destruido.
+  useEffect(() => {
+    if (showingYouTube) return;
+    mountedVideoIdRef.current = undefined;
+    loadedVideoIdRef.current = undefined;
+    pendingVideoLoad.current = null;
+    playerRef.current = null;
+  }, [showingYouTube]);
+
   const onReady = (e) => {
     playerRef.current = e.target;
+    if (pendingVideoLoad.current) {
+      const id = pendingVideoLoad.current;
+      pendingVideoLoad.current = null;
+      shouldBePlaying.current = true;
+      e.target.loadVideoById(id);
+      return;
+    }
     if (pendingState.current) {
       applySync(pendingState.current.currentTime, pendingState.current.isPlaying);
       pendingState.current = null;
@@ -225,10 +271,15 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
     );
   }
 
+  if (mountedVideoIdRef.current === undefined) {
+    mountedVideoIdRef.current = videoId;
+    loadedVideoIdRef.current = videoId;
+  }
+
   return (
     <div className="player-wrapper">
       <YouTube
-        videoId={videoId}
+        videoId={mountedVideoIdRef.current}
         onReady={onReady}
         onStateChange={onStateChange}
         opts={{
