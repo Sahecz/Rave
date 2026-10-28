@@ -3,8 +3,10 @@ import YouTube from 'react-youtube';
 import socket from '../socket';
 import TwitchPlayer from './TwitchPlayer';
 import KickPlayer from './KickPlayer';
+import IptvPlayer from './IptvPlayer';
+import IptvVodPlayer from './IptvVodPlayer';
 
-export default function Player({ videoId, platform = 'youtube', initialState }) {
+export default function Player({ videoId, platform = 'youtube', initialState, roomId }) {
   const playerRef = useRef(null);
   const isSyncing = useRef(false);
   const isResumingFromHidden = useRef(false);
@@ -267,6 +269,22 @@ export default function Player({ videoId, platform = 'youtube', initialState }) 
     return (
       <div className="player-wrapper">
         <KickPlayer channel={videoId} />
+      </div>
+    );
+  }
+
+  if (platform === 'iptv-live') {
+    return (
+      <div className="player-wrapper">
+        <IptvPlayer streamId={videoId} roomId={roomId} />
+      </div>
+    );
+  }
+
+  if (platform === 'iptv-vod' || platform === 'iptv-episode') {
+    return (
+      <div className="player-wrapper">
+        <IptvVodPlayer videoId={videoId} platform={platform} roomId={roomId} />
       </div>
     );
   }

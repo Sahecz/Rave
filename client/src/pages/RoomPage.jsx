@@ -4,6 +4,7 @@ import socket from '../socket';
 import Player from '../components/Player';
 import Chat from '../components/Chat';
 import Queue from '../components/Queue';
+import IptvPicker from '../components/IptvPicker';
 import ChessGame from '../components/Chess';
 import EffectOverlay, { EFFECT_DURATION_MS } from '../components/EffectOverlay';
 import { useVoiceChat } from '../hooks/useVoiceChat';
@@ -85,6 +86,7 @@ export default function RoomPage() {
   const [copied, setCopied] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [activeTab, setActiveTab] = useState('queue');
+  const [showIptv, setShowIptv] = useState(false);
   const activeTabRef = useRef('queue');
   const faviconLinkRef = useRef(null);
   const origFaviconRef = useRef(null);
@@ -278,7 +280,7 @@ export default function RoomPage() {
       setPlatform(platform || 'youtube');
       setInitialState(null);
       if (title && videoId) {
-        const label = (platform === 'twitch-live' || platform === 'kick-live') ? 'En vivo' : 'Reproduciendo ahora';
+        const label = (platform === 'twitch-live' || platform === 'kick-live' || platform === 'iptv-live') ? 'En vivo' : 'Reproduciendo ahora';
         setMessages(prev => [...prev, {
           type: 'system',
           subtype: 'now-playing',
@@ -574,6 +576,7 @@ export default function RoomPage() {
           />
           <button onClick={playNow}>▶ Ahora</button>
           <button onClick={addToQueue} className="btn-ghost">+ Cola</button>
+          <button onClick={() => setShowIptv(true)} className="btn-ghost" title="Canales de TV en vivo">📺 TV</button>
         </div>
         <div className="users">
           {users.map((u, i) => {
@@ -684,6 +687,7 @@ export default function RoomPage() {
         />
         <button onClick={playNow} title="Reproducir ahora">▶</button>
         <button onClick={addToQueue} className="btn-ghost" title="Agregar a cola">+</button>
+        <button onClick={() => setShowIptv(true)} className="btn-ghost" title="Canales de TV en vivo">📺</button>
       </div>
 
       <div className="room-body">
@@ -693,7 +697,7 @@ export default function RoomPage() {
               <span>Navegador activo</span>
             </div>
           )}
-          {!browserMode && <Player videoId={videoId} platform={platform} initialState={initialState} />}
+          {!browserMode && <Player videoId={videoId} platform={platform} initialState={initialState} roomId={roomId} />}
         </div>
 
         <div
@@ -829,6 +833,7 @@ export default function RoomPage() {
         </div>
       )}
       {activeEffect && <EffectOverlay effect={activeEffect.effect} name={activeEffect.name} />}
+      {showIptv && <IptvPicker roomId={roomId} onClose={() => setShowIptv(false)} />}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import cors from 'cors';
+import { registerIptv, getChannelName } from './iptv.js';
 
 const app = express();
 const httpServer = createServer(app);
@@ -24,6 +25,7 @@ const io = new Server(httpServer, {
 
 app.use(cors());
 app.get('/health', (_req, res) => res.json({ ok: true }));
+registerIptv(app, { roomExists: (id) => rooms.has(id) });
 
 const rooms = new Map();
 const MAX_QUEUE = 50;
@@ -222,12 +224,14 @@ io.on('connection', (socket) => {
     io.to(currentRoom).emit('avatar-updated', { name: username, avatar: cleanAvatar });
   }));
 
-  socket.on('video-change', guard(async ({ videoId, platform = 'youtube' }) => {
+  socket.on('video-change', guard(async ({ videoId, platform = 'youtube', title: clientTitle }) => {
     if (!currentRoom) return;
     const roomId = currentRoom;
     const room = getRoom(roomId);
     if (!room) return;
-    const validPlatforms = new Set(['youtube', 'twitch-live', 'twitch-vod', 'kick-live']);
+    const validPlatforms = new Set(['youtube', 'twitch-live', 'twitch-vod', 'kick-live', 'iptv-live', 'iptv-vod', 'iptv-episode']);
+    if (platform === 'iptv-live' && !/^\d{1,10}$/.test(String(videoId))) return;
+    if ((platform === 'iptv-vod' || platform === 'iptv-episode') && !/^\d{1,10}\.[a-zA-Z0-9]{1,5}$/.test(String(videoId))) return;
     room.videoId = videoId;
     room.platform = validPlatforms.has(platform) ? platform : 'youtube';
     room.isPlaying = false;
@@ -245,6 +249,14 @@ io.on('connection', (socket) => {
       title = `VOD ${videoId}`;
     } else if (room.platform === 'kick-live') {
       title = videoId; // el channel name es el identificador
+    } else if (room.platform === 'iptv-live') {
+      title = await getChannelName(videoId);
+      if (!currentRoom || currentRoom !== roomId) return;
+    } else if (room.platform === 'iptv-vod' || room.platform === 'iptv-episode') {
+      // el nombre viene del catálogo que el cliente ya mostró; aquí solo se sanea
+      title = (typeof clientTitle === 'string' && clientTitle.trim())
+        ? clientTitle.trim().slice(0, 150)
+        : (room.platform === 'iptv-vod' ? 'Película' : 'Episodio');
     }
 
     io.to(roomId).emit('video-change', { videoId, platform: room.platform, title });
