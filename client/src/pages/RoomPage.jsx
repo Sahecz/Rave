@@ -4,7 +4,8 @@ import socket from '../socket';
 import Player from '../components/Player';
 import Chat from '../components/Chat';
 import Queue from '../components/Queue';
-import IptvPicker from '../components/IptvPicker';
+import IptvPicker, { rememberEpisode } from '../components/IptvPicker';
+import NowPlaying from '../components/NowPlaying';
 import ChessGame from '../components/Chess';
 import EffectOverlay, { EFFECT_DURATION_MS } from '../components/EffectOverlay';
 import { useVoiceChat } from '../hooks/useVoiceChat';
@@ -87,6 +88,9 @@ export default function RoomPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [activeTab, setActiveTab] = useState('queue');
   const [showIptv, setShowIptv] = useState(false);
+  const [iptvSeriesId, setIptvSeriesId] = useState(null); // abrir el selector directo en una serie
+  const [nowTitle, setNowTitle] = useState(null);
+  const [nowMeta, setNowMeta] = useState(null);
   const activeTabRef = useRef('queue');
   const faviconLinkRef = useRef(null);
   const origFaviconRef = useRef(null);
@@ -240,9 +244,12 @@ export default function RoomPage() {
     joinRoom();
     socket.on('connect', joinRoom); // re-unirse si el socket reconecta
 
-    socket.on('room-state', ({ videoId, platform, isPlaying, currentTime, users, queue, messages, avatars }) => {
+    socket.on('room-state', ({ videoId, platform, title, meta, isPlaying, currentTime, users, queue, messages, avatars }) => {
       setVideoId(videoId);
       setPlatform(platform || 'youtube');
+      setNowTitle(title || null);
+      setNowMeta(meta || null);
+      if (meta?.kind === 'episode') rememberEpisode(meta);
       setUsers(users);
       setQueue(queue || []);
       setMessages((messages || []).slice(-MAX_CHAT));
@@ -275,10 +282,13 @@ export default function RoomPage() {
       });
     });
 
-    socket.on('video-change', ({ videoId, platform, title }) => {
+    socket.on('video-change', ({ videoId, platform, title, meta }) => {
       setVideoId(videoId);
       setPlatform(platform || 'youtube');
       setInitialState(null);
+      setNowTitle(title || null);
+      setNowMeta(meta || null);
+      if (meta?.kind === 'episode') rememberEpisode(meta);
       if (title && videoId) {
         const label = (platform === 'twitch-live' || platform === 'kick-live' || platform === 'iptv-live') ? 'En vivo' : 'Reproduciendo ahora';
         setMessages(prev => [...prev, {
@@ -691,13 +701,22 @@ export default function RoomPage() {
       </div>
 
       <div className="room-body">
-        <div ref={playerAreaRef} style={{ flex: 1, overflow: 'hidden', display: 'flex' }}>
+        <div ref={playerAreaRef} style={{ flex: 1, overflow: 'hidden', display: 'flex', position: 'relative' }}>
           {browserMode && (
             <div className="browser-overlay-placeholder">
               <span>Navegador activo</span>
             </div>
           )}
           {!browserMode && <Player videoId={videoId} platform={platform} initialState={initialState} roomId={roomId} />}
+          {!browserMode && !showIptv && (
+            <NowPlaying
+              videoId={videoId}
+              platform={platform}
+              title={nowTitle}
+              meta={nowMeta}
+              onOpenEpisodes={(seriesId) => { setIptvSeriesId(seriesId); setShowIptv(true); }}
+            />
+          )}
         </div>
 
         <div
@@ -833,7 +852,14 @@ export default function RoomPage() {
         </div>
       )}
       {activeEffect && <EffectOverlay effect={activeEffect.effect} name={activeEffect.name} />}
-      {showIptv && <IptvPicker roomId={roomId} onClose={() => setShowIptv(false)} />}
+      {showIptv && (
+        <IptvPicker
+          roomId={roomId}
+          nowPlaying={{ videoId, platform, meta: nowMeta }}
+          openSeriesId={iptvSeriesId}
+          onClose={() => { setShowIptv(false); setIptvSeriesId(null); }}
+        />
+      )}
     </div>
   );
 }

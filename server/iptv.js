@@ -143,6 +143,42 @@ async function loadSeriesInfo(seriesId) {
   });
 }
 
+// Ubica un episodio dentro de su serie y calcula cuál sigue (mismo temporada,
+// o el primero de la siguiente). Devuelve null si la serie o el episodio no existen.
+export async function describeEpisode(seriesId, episodeId) {
+  if (!iptvEnabled || !/^\d{1,10}$/.test(String(seriesId))) return null;
+  let info;
+  try {
+    info = await loadSeriesInfo(String(seriesId));
+  } catch {
+    return null;
+  }
+  const seasons = info.seasons || [];
+  for (let s = 0; s < seasons.length; s++) {
+    const eps = seasons[s].episodes;
+    const i = eps.findIndex(e => String(e.id) === String(episodeId));
+    if (i === -1) continue;
+    const ep = eps[i];
+    const nextEp = eps[i + 1] ?? seasons[s + 1]?.episodes[0] ?? null;
+    const nextSeason = eps[i + 1] ? seasons[s] : seasons[s + 1];
+    return {
+      seriesId: String(seriesId),
+      seriesName: info.name,
+      cover: info.cover,
+      season: seasons[s].num,
+      episode: ep.num,
+      episodeTitle: ep.title,
+      next: nextEp ? {
+        videoId: `${nextEp.id}.${nextEp.ext}`,
+        season: nextSeason.num,
+        episode: nextEp.num,
+        episodeTitle: nextEp.title,
+      } : null,
+    };
+  }
+  return null;
+}
+
 // Reenvía el archivo completo (película/episodio) respetando Range para que
 // el <video> pueda buscar — sin cachear ni bufferear en memoria, es streaming puro.
 async function proxyMedia(req, res, url) {
