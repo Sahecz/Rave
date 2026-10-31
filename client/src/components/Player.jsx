@@ -79,21 +79,25 @@ export default function Player({ videoId, platform = 'youtube', initialState, ro
   }, [initialState]);
 
   useEffect(() => {
-    socket.on('play', ({ currentTime }) => applySync(currentTime, true));
-    socket.on('pause', ({ currentTime }) => applySync(currentTime, false));
-    socket.on('seek', ({ currentTime }) => {
+    const onPlay = ({ currentTime }) => applySync(currentTime, true);
+    const onPause = ({ currentTime }) => applySync(currentTime, false);
+    const onSeek = ({ currentTime }) => {
       if (!playerRef.current) return;
       isSyncing.current = true;
       playerRef.current.seekTo(currentTime, true);
       lastKnownTime.current = currentTime;
       lastKnownTimestamp.current = Date.now();
       setTimeout(() => { isSyncing.current = false; }, 1000);
-    });
+    };
+    socket.on('play', onPlay);
+    socket.on('pause', onPause);
+    socket.on('seek', onSeek);
 
+    // Quitar solo estos handlers: los reproductores de Twitch/IPTV escuchan los mismos eventos
     return () => {
-      socket.off('play');
-      socket.off('pause');
-      socket.off('seek');
+      socket.off('play', onPlay);
+      socket.off('pause', onPause);
+      socket.off('seek', onSeek);
     };
   }, []);
 

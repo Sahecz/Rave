@@ -2,7 +2,7 @@ import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import cors from 'cors';
-import { registerIptv, getChannelName } from './iptv.js';
+import { registerIptv, getChannelName, describeEpisode } from './iptv.js';
 
 const app = express();
 const httpServer = createServer(app);
@@ -50,6 +50,40 @@ const ALLOWED_SOUNDS = new Set([
   'cucu',
 ]); // debe reflejar client/src/sounds.js
 const EFFECT_COOLDOWN = 3000; // ms entre efectos por sala, para no saturar a todos
+const VALID_PLATFORMS = new Set(['youtube', 'twitch-live', 'twitch-vod', 'kick-live', 'iptv-live', 'iptv-vod', 'iptv-episode']);
+const IPTV_PLATFORMS = new Set(['iptv-live', 'iptv-vod', 'iptv-episode']);
+
+const pad2 = (n) => String(n ?? '').padStart(2, '0');
+function episodeTitle(meta) {
+  return `${meta.seriesName} · T${pad2(meta.season)}E${pad2(meta.episode)} — ${meta.episodeTitle}`.slice(0, 200);
+}
+
+// Cambia lo que se reproduce en la sala y avisa a todos. Para IPTV la sala
+// arranca "reproduciendo" desde 0: cada cliente se alinea al cargar pidiendo
+// sync-request, así nadie depende de quién le dio play primero.
+function setNowPlaying(roomId, room, { videoId, platform, title = null, meta = null }) {
+  room.videoId = videoId;
+  room.platform = platform;
+  room.title = title;
+  room.meta = meta;
+  room.isPlaying = IPTV_PLATFORMS.has(platform);
+  room.currentTime = 0;
+  room.lastUpdate = Date.now();
+  room.videoEndProcessed = false;
+  io.to(roomId).emit('video-change', { videoId, platform, title, meta });
+}
+
+async function playEpisode(roomId, room, seriesId, videoId) {
+  const episodeId = String(videoId).split('.')[0];
+  const meta = await describeEpisode(seriesId, episodeId);
+  if (!rooms.has(roomId)) return;
+  setNowPlaying(roomId, room, {
+    videoId,
+    platform: 'iptv-episode',
+    title: meta ? episodeTitle(meta) : 'Episodio',
+    meta: meta ? { kind: 'episode', ...meta } : null,
+  });
+}
 
 function sanitizeAvatar(avatar) {
   if (typeof avatar !== 'string') return null;
@@ -97,18 +131,15 @@ function playNext(roomId, room) {
   room.videoEndProcessed = false;
   if (room.queue.length === 0) {
     room.videoId = null;
+    room.title = null;
+    room.meta = null;
     room.isPlaying = false;
     room.currentTime = 0;
     io.to(roomId).emit('video-change', { videoId: null });
     return;
   }
   const next = room.queue.shift();
-  room.videoId = next.videoId;
-  room.platform = 'youtube';
-  room.isPlaying = false;
-  room.currentTime = 0;
-  room.lastUpdate = Date.now();
-  io.to(roomId).emit('video-change', { videoId: next.videoId, platform: 'youtube', title: next.title || null });
+  setNowPlaying(roomId, room, { videoId: next.videoId, platform: 'youtube', title: next.title || null });
   io.to(roomId).emit('queue-updated', { queue: room.queue });
 }
 
@@ -161,6 +192,8 @@ io.on('connection', (socket) => {
         users: new Map(),
         videoId: null,
         platform: 'youtube',
+        title: null,
+        meta: null,
         isPlaying: false,
         currentTime: 0,
         lastUpdate: Date.now(),
@@ -197,6 +230,8 @@ io.on('connection', (socket) => {
     socket.emit('room-state', {
       videoId: room.videoId,
       platform: room.platform,
+      title: room.title,
+      meta: room.meta,
       isPlaying: room.isPlaying,
       currentTime: getRoomCurrentTime(room),
       users: Array.from(room.users.values()),
@@ -224,42 +259,66 @@ io.on('connection', (socket) => {
     io.to(currentRoom).emit('avatar-updated', { name: username, avatar: cleanAvatar });
   }));
 
-  socket.on('video-change', guard(async ({ videoId, platform = 'youtube', title: clientTitle }) => {
+  socket.on('video-change', guard(async ({ videoId, platform = 'youtube', title: clientTitle, seriesId }) => {
     if (!currentRoom) return;
     const roomId = currentRoom;
     const room = getRoom(roomId);
     if (!room) return;
-    const validPlatforms = new Set(['youtube', 'twitch-live', 'twitch-vod', 'kick-live', 'iptv-live', 'iptv-vod', 'iptv-episode']);
-    if (platform === 'iptv-live' && !/^\d{1,10}$/.test(String(videoId))) return;
-    if ((platform === 'iptv-vod' || platform === 'iptv-episode') && !/^\d{1,10}\.[a-zA-Z0-9]{1,5}$/.test(String(videoId))) return;
-    room.videoId = videoId;
-    room.platform = validPlatforms.has(platform) ? platform : 'youtube';
-    room.isPlaying = false;
-    room.currentTime = 0;
-    room.lastUpdate = Date.now();
-    room.videoEndProcessed = false;
+    if (typeof videoId !== 'string' && typeof videoId !== 'number') return;
+    videoId = String(videoId);
+    if (!VALID_PLATFORMS.has(platform)) platform = 'youtube';
+    if (platform === 'iptv-live' && !/^\d{1,10}$/.test(videoId)) return;
+    if ((platform === 'iptv-vod' || platform === 'iptv-episode') && !/^\d{1,10}\.[a-zA-Z0-9]{1,5}$/.test(videoId)) return;
+
+    // Episodio de una serie conocida: el servidor arma los metadatos y sabe cuál sigue
+    if (platform === 'iptv-episode' && seriesId != null && /^\d{1,10}$/.test(String(seriesId))) {
+      await playEpisode(roomId, room, String(seriesId), videoId);
+      return;
+    }
 
     let title = null;
-    if (room.platform === 'youtube') {
+    let meta = null;
+    if (platform === 'youtube') {
       title = await fetchVideoTitle(videoId);
       if (!currentRoom || currentRoom !== roomId) return; // usuario salió durante el fetch
-    } else if (room.platform === 'twitch-live') {
+    } else if (platform === 'twitch-live' || platform === 'kick-live') {
       title = videoId; // el channel name es el identificador
-    } else if (room.platform === 'twitch-vod') {
+    } else if (platform === 'twitch-vod') {
       title = `VOD ${videoId}`;
-    } else if (room.platform === 'kick-live') {
-      title = videoId; // el channel name es el identificador
-    } else if (room.platform === 'iptv-live') {
+    } else if (platform === 'iptv-live') {
       title = await getChannelName(videoId);
       if (!currentRoom || currentRoom !== roomId) return;
-    } else if (room.platform === 'iptv-vod' || room.platform === 'iptv-episode') {
+      meta = { kind: 'live' };
+    } else {
       // el nombre viene del catálogo que el cliente ya mostró; aquí solo se sanea
       title = (typeof clientTitle === 'string' && clientTitle.trim())
         ? clientTitle.trim().slice(0, 150)
-        : (room.platform === 'iptv-vod' ? 'Película' : 'Episodio');
+        : (platform === 'iptv-vod' ? 'Película' : 'Episodio');
+      meta = { kind: platform === 'iptv-vod' ? 'movie' : 'episode' };
     }
 
-    io.to(roomId).emit('video-change', { videoId, platform: room.platform, title });
+    setNowPlaying(roomId, room, { videoId, platform, title, meta });
+  }));
+
+  // Saltar al siguiente episodio a mano (botón del indicador "Reproduciendo")
+  socket.on('iptv-next-episode', guard(async () => {
+    if (!currentRoom) return;
+    const roomId = currentRoom;
+    const room = getRoom(roomId);
+    if (!room || room.platform !== 'iptv-episode' || !room.meta?.next) return;
+    const now = Date.now();
+    if (room.lastNextEpisode && now - room.lastNextEpisode < 2000) return; // doble clic de varios
+    room.lastNextEpisode = now;
+    await playEpisode(roomId, room, room.meta.seriesId, room.meta.next.videoId);
+  }));
+
+  // El cliente pregunta dónde va la sala (al cargar un video o periódicamente
+  // para corregir el desfase). Responde por ack, sin difundir nada.
+  socket.on('sync-request', guard((cb) => {
+    if (typeof cb !== 'function') return;
+    const room = currentRoom && getRoom(currentRoom);
+    if (!room) return cb(null);
+    cb({ videoId: room.videoId, isPlaying: room.isPlaying, currentTime: getRoomCurrentTime(room) });
   }));
 
   socket.on('add-to-queue', guard(async ({ videoId, title: providedTitle }) => {
@@ -277,12 +336,7 @@ io.on('connection', (socket) => {
     const item = { videoId, title, addedBy: username };
 
     if (!room.videoId) {
-      room.videoId = videoId;
-      room.isPlaying = false;
-      room.currentTime = 0;
-      room.lastUpdate = Date.now();
-      room.videoEndProcessed = false;
-      io.to(roomId).emit('video-change', { videoId });
+      setNowPlaying(roomId, room, { videoId, platform: 'youtube', title });
     } else {
       room.queue.push(item);
       io.to(roomId).emit('queue-updated', { queue: room.queue });
@@ -296,16 +350,27 @@ io.on('connection', (socket) => {
     playNext(currentRoom, room);
   }));
 
-  socket.on('video-ended', guard(() => {
+  socket.on('video-ended', guard((payload) => {
     if (!currentRoom) return;
     const room = getRoom(currentRoom);
     if (!room) return;
+    // Un aviso atrasado de un cliente lento no debe saltarse el video que ya sigue
+    if (payload?.videoId != null && String(payload.videoId) !== String(room.videoId)) return;
     // Cada cliente en la sala reporta el fin del video por su cuenta (cada uno
     // corre su propio reproductor de YouTube) — sin esta bandera, dos personas
     // escuchando disparan dos 'video-ended' casi simultáneos y playNext avanza
     // la cola dos veces, saltándose la siguiente canción.
     if (room.videoEndProcessed) return;
     room.videoEndProcessed = true;
+    // Serie: sigue el próximo episodio. Si era el último, cae a la cola normal.
+    if (room.platform === 'iptv-episode' && room.meta?.next) {
+      return playEpisode(currentRoom, room, room.meta.seriesId, room.meta.next.videoId);
+    }
+    if (IPTV_PLATFORMS.has(room.platform)) {
+      room.isPlaying = false;
+      room.currentTime = 0;
+      if (room.queue.length === 0) return;
+    }
     playNext(currentRoom, room);
   }));
 
@@ -354,12 +419,7 @@ io.on('connection', (socket) => {
 
     if (!room.videoId) {
       const first = sanitized.shift();
-      room.videoId = first.videoId;
-      room.isPlaying = false;
-      room.currentTime = 0;
-      room.lastUpdate = Date.now();
-      room.videoEndProcessed = false;
-      io.to(currentRoom).emit('video-change', { videoId: first.videoId });
+      setNowPlaying(currentRoom, room, { videoId: first.videoId, platform: 'youtube', title: first.title });
     }
 
     const remaining = MAX_QUEUE - room.queue.length;
