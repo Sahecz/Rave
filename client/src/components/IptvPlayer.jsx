@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import useIptvSync from '../hooks/useIptvSync';
 
@@ -11,9 +11,21 @@ export default function IptvPlayer({ streamId, roomId }) {
   const hlsRef = useRef(null);
   const [error, setError] = useState(false);
 
-  const { onReady, needsTap, tap } = useIptvSync(videoRef, {
+  const recover = useCallback(({ video }) => {
+    setError(false);
+    const hls = hlsRef.current;
+    if (hls) {
+      hls.stopLoad();
+      hls.startLoad(-1);
+    } else {
+      video.load();
+    }
+  }, []);
+
+  const { onReady, needsTap, isBuffering, tap } = useIptvSync(videoRef, {
     videoId: streamId,
     live: true,
+    recover,
     getLiveEdge: () => {
       const video = videoRef.current;
       if (hlsRef.current?.liveSyncPosition != null) return hlsRef.current.liveSyncPosition;
@@ -56,6 +68,9 @@ export default function IptvPlayer({ streamId, roomId }) {
   return (
     <div className="iptv-player">
       <video ref={videoRef} controls playsInline />
+      {isBuffering && !error && (
+        <p className="iptv-player-msg iptv-buffering-msg">Reconectando IPTV… la sala está pausada</p>
+      )}
       {needsTap && !error && (
         <button className="iptv-tap" onClick={tap}>▶ Toca para unirte a la transmisión</button>
       )}

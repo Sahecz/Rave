@@ -62,6 +62,8 @@ function episodeTitle(meta) {
 // arranca "reproduciendo" desde 0: cada cliente se alinea al cargar pidiendo
 // sync-request, así nadie depende de quién le dio play primero.
 function setNowPlaying(roomId, room, { videoId, platform, title = null, meta = null }) {
+  room.iptvBuffering?.clear();
+  room.resumeAfterBuffering = false;
   room.videoId = videoId;
   room.platform = platform;
   room.title = title;
@@ -111,6 +113,18 @@ function getRoomCurrentTime(room) {
   return room.currentTime;
 }
 
+function finishIptvBuffering(roomId, room, socketId) {
+  if (!room.iptvBuffering?.delete(socketId)) return;
+  if (room.iptvBuffering.size > 0 || !room.resumeAfterBuffering) return;
+  if (!IPTV_PLATFORMS.has(room.platform)) return;
+
+  room.resumeAfterBuffering = false;
+  room.isPlaying = true;
+  room.lastUpdate = Date.now();
+  io.to(roomId).emit('iptv-resume', { currentTime: room.currentTime });
+  console.log(`[${roomId}] IPTV recuperado; la sala reanuda en ${room.currentTime.toFixed(1)}s`);
+}
+
 async function fetchVideoTitle(videoId) {
   try {
     const controller = new AbortController();
@@ -135,6 +149,8 @@ function playNext(roomId, room) {
     room.meta = null;
     room.isPlaying = false;
     room.currentTime = 0;
+    room.iptvBuffering?.clear();
+    room.resumeAfterBuffering = false;
     io.to(roomId).emit('video-change', { videoId: null });
     return;
   }
@@ -203,7 +219,9 @@ io.on('connection', (socket) => {
         chess: null,
         voice: new Set(),
         avatars: new Map(),
-        videoEndProcessed: false
+        videoEndProcessed: false,
+        iptvBuffering: new Set(),
+        resumeAfterBuffering: false
       });
     }
     const room = rooms.get(roomId);
@@ -217,6 +235,7 @@ io.on('connection', (socket) => {
     const isReconnect = !!staleSocketId && staleSocketId !== socket.id;
     if (isReconnect) {
       console.log(`[${roomId}] ${username} reconectó (socket ${staleSocketId} -> ${socket.id})`);
+      finishIptvBuffering(roomId, room, staleSocketId);
       room.users.delete(staleSocketId);
       io.sockets.sockets.get(staleSocketId)?.disconnect(true);
     }
@@ -321,6 +340,44 @@ io.on('connection', (socket) => {
     cb({ videoId: room.videoId, isPlaying: room.isPlaying, currentTime: getRoomCurrentTime(room) });
   }));
 
+  // Un <video> puede seguir marcado como "playing" aunque ya no reciba bytes.
+  // El primer cliente que confirma el atasco congela el reloj de toda la sala;
+  // cuando todos los clientes atascados vuelven a tener búfer, se reanuda.
+  socket.on('iptv-buffering', guard(({ videoId, currentTime }) => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room || !IPTV_PLATFORMS.has(room.platform)) return;
+    if (String(videoId) !== String(room.videoId)) return;
+    if (room.iptvBuffering.has(socket.id)) return;
+    if (!room.isPlaying && !room.resumeAfterBuffering) return;
+
+    room.iptvBuffering.add(socket.id);
+    if (!room.isPlaying) return; // otro cliente ya congeló la sala
+
+    const serverTime = getRoomCurrentTime(room);
+    const reportedTime = Number(currentTime);
+    const closeToRoom = Number.isFinite(reportedTime) && reportedTime >= 0 && Math.abs(reportedTime - serverTime) <= 20;
+    room.currentTime = room.platform === 'iptv-live'
+      ? 0
+      : (closeToRoom ? Math.min(serverTime, reportedTime) : serverTime);
+    room.lastUpdate = Date.now();
+    room.isPlaying = false;
+    room.resumeAfterBuffering = true;
+
+    io.to(currentRoom).emit('iptv-buffering', {
+      currentTime: room.currentTime,
+      name: username,
+    });
+    console.warn(`[${currentRoom}] IPTV sin datos para ${username}; sala congelada en ${room.currentTime.toFixed(1)}s`);
+  }));
+
+  socket.on('iptv-ready', guard(({ videoId }) => {
+    if (!currentRoom) return;
+    const room = getRoom(currentRoom);
+    if (!room || String(videoId) !== String(room.videoId)) return;
+    finishIptvBuffering(currentRoom, room, socket.id);
+  }));
+
   socket.on('add-to-queue', guard(async ({ videoId, title: providedTitle }) => {
     if (!currentRoom) return;
     const roomId = currentRoom;
@@ -369,6 +426,8 @@ io.on('connection', (socket) => {
     if (IPTV_PLATFORMS.has(room.platform)) {
       room.isPlaying = false;
       room.currentTime = 0;
+      room.iptvBuffering?.clear();
+      room.resumeAfterBuffering = false;
       if (room.queue.length === 0) return;
     }
     playNext(currentRoom, room);
@@ -434,6 +493,13 @@ io.on('connection', (socket) => {
     lastSync.play = now;
     const room = getRoom(currentRoom);
     if (!room) return;
+    if (IPTV_PLATFORMS.has(room.platform) && room.iptvBuffering?.size > 0) {
+      room.resumeAfterBuffering = true;
+      if (Number.isFinite(Number(currentTime)) && Number(currentTime) >= 0) room.currentTime = Number(currentTime);
+      room.lastUpdate = now;
+      return;
+    }
+    room.resumeAfterBuffering = false;
     room.isPlaying = true;
     room.currentTime = currentTime;
     room.lastUpdate = now;
@@ -447,6 +513,7 @@ io.on('connection', (socket) => {
     lastSync.pause = now;
     const room = getRoom(currentRoom);
     if (!room) return;
+    if (IPTV_PLATFORMS.has(room.platform)) room.resumeAfterBuffering = false;
     room.isPlaying = false;
     room.currentTime = currentTime;
     room.lastUpdate = now;
@@ -691,6 +758,7 @@ io.on('connection', (socket) => {
     const roomId = currentRoom;
     const room = getRoom(roomId);
     if (room) {
+      finishIptvBuffering(roomId, room, socket.id);
       room.users.delete(socket.id);
       const users = Array.from(room.users.values());
       const stillPresent = users.includes(username);
@@ -717,6 +785,7 @@ io.on('connection', (socket) => {
     const roomId = currentRoom;
     const room = getRoom(roomId);
     if (room) {
+      finishIptvBuffering(roomId, room, socket.id);
       room.users.delete(socket.id);
       const users = Array.from(room.users.values());
       const stillPresent = users.includes(username);

@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { Readable } from 'stream';
+import { pipeline } from 'stream/promises';
 
 // Proxy Xtream → HLS. El navegador no puede reproducir directo el stream (host
 // http:// sin CORS), así que el servidor lo trae y lo reparte. Las credenciales
@@ -15,23 +16,70 @@ const SEGMENT_TTL = 30_000;     // segmentos .ts ya descargados
 const TOKEN_TTL = 10 * 60_000;  // vigencia de las URLs permitidas para /iptv/seg
 const MAX_SEGMENT_BYTES = 25_000_000;
 const FETCH_TIMEOUT = 15_000;
+const MEDIA_IDLE_TIMEOUT = 45_000;
+const USAGE_LOG_MS = Math.max(60_000, Number(process.env.IPTV_USAGE_LOG_MS) || 5 * 60_000);
 
 export const iptvEnabled = Boolean(HOST && USER && PASS);
 
 let listCache = null; // { at, categories, streams, names: Map<id, name> }
 let vodCache = null; // { at, categories, movies }
 let seriesCache = null; // { at, categories, series }
-const allowedUrls = new Map(); // token → { url, expires } — evita que /iptv/seg sea un proxy abierto
+const allowedUrls = new Map(); // token → { url, expires, usageKey } — evita que /iptv/seg sea un proxy abierto
 const playlistCache = new Map(); // streamId → { at, promise }
 const segmentCache = new Map(); // token → { at, promise }
 const seriesInfoCache = new Map(); // seriesId → { at, promise }
 const SERIES_INFO_TTL = 10 * 60_000;
+const egressWindow = new Map(); // contenido → { bytes, requests }
+const egressTotal = { live: 0, movie: 0, episode: 0, other: 0 };
+let egressWindowStarted = Date.now();
 
 const tokenFor = (url) => createHash('sha1').update(url).digest('hex').slice(0, 20);
 
-function allow(url) {
+function usageType(key) {
+  const type = String(key || '').split(':')[0];
+  return Object.hasOwn(egressTotal, type) ? type : 'other';
+}
+
+function recordEgress(key, bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return;
+  const safeKey = String(key || 'other').slice(0, 80);
+  const current = egressWindow.get(safeKey) || { bytes: 0, requests: 0 };
+  current.bytes += bytes;
+  current.requests += 1;
+  egressWindow.set(safeKey, current);
+  egressTotal[usageType(safeKey)] += bytes;
+}
+
+function logEgressUsage() {
+  const entries = Array.from(egressWindow.entries());
+  if (entries.length === 0) return;
+  const bytes = entries.reduce((sum, [, value]) => sum + value.bytes, 0);
+  const byType = {};
+  for (const [key, value] of entries) {
+    const type = usageType(key);
+    byType[type] = (byType[type] || 0) + value.bytes;
+  }
+  const toGb = value => Number((value / 1_000_000_000).toFixed(4));
+  const top = entries
+    .sort((a, b) => b[1].bytes - a[1].bytes)
+    .slice(0, 5)
+    .map(([content, value]) => ({ content, gb: toGb(value.bytes), requests: value.requests }));
+
+  console.log(`[iptv-egress] ${JSON.stringify({
+    windowMinutes: Number(((Date.now() - egressWindowStarted) / 60_000).toFixed(1)),
+    gb: toGb(bytes),
+    estimatedRailwayUsd: Number((bytes / 1_000_000_000 * 0.05).toFixed(4)),
+    byTypeGb: Object.fromEntries(Object.entries(byType).map(([type, value]) => [type, toGb(value)])),
+    cumulativeGb: Object.fromEntries(Object.entries(egressTotal).map(([type, value]) => [type, toGb(value)])),
+    top,
+  })}`);
+  egressWindow.clear();
+  egressWindowStarted = Date.now();
+}
+
+function allow(url, usageKey) {
   const token = tokenFor(url);
-  allowedUrls.set(token, { url, expires: Date.now() + TOKEN_TTL });
+  allowedUrls.set(token, { url, expires: Date.now() + TOKEN_TTL, usageKey });
   return token;
 }
 
@@ -181,13 +229,45 @@ export async function describeEpisode(seriesId, episodeId) {
 
 // Reenvía el archivo completo (película/episodio) respetando Range para que
 // el <video> pueda buscar — sin cachear ni bufferear en memoria, es streaming puro.
-async function proxyMedia(req, res, url) {
+async function proxyMedia(req, res, url, label) {
   const ac = new AbortController();
-  req.on('close', () => ac.abort());
+  let source = null;
+  let headerTimer = null;
+  let idleTimer = null;
+  let timedOut = false;
+  let clientClosed = false;
+  let bytes = 0;
+
+  const clearTimers = () => {
+    clearTimeout(headerTimer);
+    clearTimeout(idleTimer);
+  };
+  const onClientClose = () => {
+    if (res.writableEnded) return;
+    clientClosed = true;
+    clearTimers();
+    ac.abort();
+    source?.destroy();
+  };
+  const armIdleTimeout = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      timedOut = true;
+      ac.abort();
+      source?.destroy(new Error('upstream idle timeout'));
+    }, MEDIA_IDLE_TIMEOUT);
+  };
+
+  res.on('close', onClientClose);
   try {
     const headers = { 'User-Agent': UA };
     if (req.headers.range) headers.range = req.headers.range;
+    headerTimer = setTimeout(() => {
+      timedOut = true;
+      ac.abort();
+    }, FETCH_TIMEOUT);
     const upstreamRes = await fetch(url, { headers, redirect: 'follow', signal: ac.signal });
+    clearTimeout(headerTimer);
     res.status(upstreamRes.status);
     for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
       const v = upstreamRes.headers.get(h);
@@ -195,10 +275,23 @@ async function proxyMedia(req, res, url) {
     }
     res.set('Cache-Control', 'no-store');
     if (!upstreamRes.body) return res.end();
-    Readable.fromWeb(upstreamRes.body).pipe(res);
+    source = Readable.fromWeb(upstreamRes.body);
+    source.on('data', (chunk) => {
+      bytes += chunk.length;
+      armIdleTimeout();
+    });
+    armIdleTimeout();
+    await pipeline(source, res);
   } catch (err) {
-    if (!ac.signal.aborted) console.error('iptv media:', err.message);
-    if (!res.headersSent) res.status(502).end();
+    if (clientClosed) return;
+    const range = req.headers.range || 'completo';
+    console.error(`iptv media ${label}: ${timedOut ? 'timeout sin datos' : err.message} (range=${range}, bytes=${bytes})`);
+    if (!res.headersSent) res.status(timedOut ? 504 : 502).end();
+    else if (!res.writableEnded) res.destroy();
+  } finally {
+    recordEgress(label, bytes);
+    clearTimers();
+    res.off('close', onClientClose);
   }
 }
 
@@ -214,10 +307,10 @@ function cached(map, key, ttl, make) {
 }
 
 // Reescribe cada URI del m3u8 para que pase por /iptv/seg
-function rewritePlaylist(text, baseUrl, room) {
+function rewritePlaylist(text, baseUrl, room, usageKey) {
   const proxy = (ref) => {
     const abs = new URL(ref, baseUrl).href;
-    return `/iptv/seg/${allow(abs)}?room=${encodeURIComponent(room)}`;
+    return `/iptv/seg/${allow(abs, usageKey)}?room=${encodeURIComponent(room)}`;
   };
   return text.split(/\r?\n/).map(line => {
     if (!line.trim()) return line;
@@ -227,6 +320,7 @@ function rewritePlaylist(text, baseUrl, room) {
 }
 
 export function registerIptv(app, { roomExists }) {
+  setInterval(logEgressUsage, USAGE_LOG_MS).unref();
   setInterval(() => {
     const now = Date.now();
     for (const [k, v] of allowedUrls) if (v.expires < now) allowedUrls.delete(k);
@@ -264,7 +358,7 @@ export function registerIptv(app, { roomExists }) {
       });
       if (!body.text.trimStart().startsWith('#EXTM3U')) return res.status(502).end();
       res.set({ 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' });
-      res.send(rewritePlaylist(body.text, body.finalUrl, req.query.room));
+      res.send(rewritePlaylist(body.text, body.finalUrl, req.query.room, `live:${id}`));
     } catch (err) {
       console.error('iptv playlist:', err.message);
       res.status(502).end();
@@ -309,14 +403,14 @@ export function registerIptv(app, { roomExists }) {
     const { id } = req.params;
     const ext = typeof req.query.ext === 'string' && /^[a-z0-9]{1,5}$/i.test(req.query.ext) ? req.query.ext : 'mp4';
     if (!/^\d{1,10}$/.test(id)) return res.status(400).end();
-    proxyMedia(req, res, `${HOST}/movie/${encodeURIComponent(USER)}/${encodeURIComponent(PASS)}/${id}.${ext}`);
+    proxyMedia(req, res, `${HOST}/movie/${encodeURIComponent(USER)}/${encodeURIComponent(PASS)}/${id}.${ext}`, `movie:${id}`);
   });
 
   app.get('/iptv/episode/:id', gate, (req, res) => {
     const { id } = req.params;
     const ext = typeof req.query.ext === 'string' && /^[a-z0-9]{1,5}$/i.test(req.query.ext) ? req.query.ext : 'mp4';
     if (!/^\d{1,10}$/.test(id)) return res.status(400).end();
-    proxyMedia(req, res, `${HOST}/series/${encodeURIComponent(USER)}/${encodeURIComponent(PASS)}/${id}.${ext}`);
+    proxyMedia(req, res, `${HOST}/series/${encodeURIComponent(USER)}/${encodeURIComponent(PASS)}/${id}.${ext}`, `episode:${id}`);
   });
 
   app.get('/iptv/seg/:token', gate, async (req, res) => {
@@ -336,9 +430,10 @@ export function registerIptv(app, { roomExists }) {
       });
       if (seg.playlist !== undefined) {
         res.set({ 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' });
-        return res.send(rewritePlaylist(seg.playlist, seg.finalUrl, req.query.room));
+        return res.send(rewritePlaylist(seg.playlist, seg.finalUrl, req.query.room, entry.usageKey));
       }
       res.set({ 'Content-Type': seg.type, 'Cache-Control': 'private, max-age=30' });
+      recordEgress(entry.usageKey || 'live:unknown', seg.buf.length);
       res.send(seg.buf);
     } catch (err) {
       console.error('iptv segment:', err.message);
