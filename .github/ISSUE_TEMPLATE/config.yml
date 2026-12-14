@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Sahecz/Rave/security/advisories/new
+    about: Please report security issues privately.
