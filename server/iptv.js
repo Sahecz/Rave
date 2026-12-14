@@ -252,6 +252,9 @@ async function proxyMedia(req, res, url, label) {
   const armIdleTimeout = () => {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
+      // Si el cliente no está leyendo (conexión lenta o video en pausa con el
+      // buffer lleno), el upstream está pausado por backpressure: no es un cuelgue.
+      if (res.writableNeedDrain && !clientClosed) return armIdleTimeout();
       timedOut = true;
       ac.abort();
       source?.destroy(new Error('upstream idle timeout'));
